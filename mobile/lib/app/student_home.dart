@@ -63,6 +63,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
   String? _error;
   String? _reservationError;
   List<CampusClub> _clubs = [];
+  int _totalClubs = 0;
   List<EventReservation> _reservations = [];
   CampusEvent? _featuredEvent;
 
@@ -97,6 +98,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
       // Load clubs list and total
       final clubPage = await session.api.clubs(token, page: 1);
       _clubs = clubPage.clubs;
+      _totalClubs = clubPage.total;
 
       // Load active reservations
       try {
@@ -244,6 +246,36 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                     ],
                   ),
 
+                  const SizedBox(height: 24),
+
+                  Row(
+                    children: [
+                      CampusStatCard(
+                        icon: Icons.calendar_today_outlined,
+                        value: _reservationError == null
+                            ? '${_upcomingReservations.length}'
+                            : '—',
+                        label: 'Upcoming Events',
+                        onTap: widget.onOpenCalendar,
+                      ),
+                      const SizedBox(width: 10),
+                      CampusStatCard(
+                        icon: Icons.confirmation_num_outlined,
+                        value: _reservationError == null
+                            ? '${_reservations.where((r) => r.status != ReservationStatus.cancelled).length}'
+                            : '—',
+                        label: 'My Bookings',
+                        onTap: widget.onOpenCalendar,
+                      ),
+                      const SizedBox(width: 10),
+                      CampusStatCard(
+                        icon: Icons.groups_outlined,
+                        value: '$_totalClubs',
+                        label: 'Campus Clubs',
+                        onTap: widget.onOpenClubs,
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 24),
 
                   // The summary and reservation states come from the backend.
