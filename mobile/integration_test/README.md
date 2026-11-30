@@ -12,7 +12,7 @@ psql -h 127.0.0.1 -U postgres -d postgres
 
 At the `psql` prompt, run `CREATE ROLE campusconnect_acceptance LOGIN;`, then `\password campusconnect_acceptance` and enter a unique password. Run `CREATE DATABASE campusconnect_acceptance OWNER campusconnect_acceptance;` and `\q`. Create this database only if it does not already exist; later runs reuse it without clearing data.
 
-From `D:\CampusConnect-Acceptance\backend`, set the database URL only in the current PowerShell process. Enter the URL at a hidden prompt, with the database password URL-encoded:
+From `[local path omitted], set the database URL only in the current PowerShell process. Enter the URL at a hidden prompt, with the database password URL-encoded:
 
 ```powershell
 $acceptanceUrl = Read-Host 'postgresql+psycopg://campusconnect_acceptance:<password>@127.0.0.1:5432/campusconnect_acceptance' -AsSecureString
@@ -55,7 +55,7 @@ Create `mobile/.env.acceptance.local.json` locally with the disposable Student A
 }
 ```
 
-The `.env.*` pattern in the repository `.gitignore` excludes this file. From `D:\CampusConnect-Acceptance\mobile`, with the backend running and an Android emulator selected, run each suite separately:
+The `.env.*` pattern in the repository `.gitignore` excludes this file. From `[local path omitted], with the backend running and an Android emulator selected, run each suite separately:
 
 ```powershell
 flutter devices

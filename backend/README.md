@@ -74,7 +74,7 @@ before starting the API or running online Alembic commands. Adjust the path
 if PostgreSQL was installed elsewhere.
 
 ```powershell
-$env:Path = 'C:\Program Files\PostgreSQL\18\bin;' + $env:Path
+$env:Path = '[local path omitted] Files\PostgreSQL\18\bin;' + $env:Path
 $env:PSYCOPG_IMPL = 'python'
 ```
 

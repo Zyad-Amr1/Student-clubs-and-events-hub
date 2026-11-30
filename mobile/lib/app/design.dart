@@ -1,15 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 abstract final class CampusColors {
-  static const purple = Color(0xFF681DB4);
-  static const purpleDark = Color(0xFF38085C);
-  static const purpleLight = Color(0xFF8B3FD6);
-  static const ink = Color(0xFF1E1035);
-  static const inkMuted = Color(0xFF6E5F80);
-  static const canvas = Color(0xFFF7F4FA);
-  static const line = Color(0xFFEADBFA);
-  static const lavender = Color(0xFFF0E5FA);
-  static const lavenderActive = Color(0xFFE9D6FA);
+  static const purple = Color(0xFF6926B6);
+  static const purpleDark = Color(0xFF3B126F);
+  static const purpleLight = Color(0xFF9655D5);
+  static const ink = Color(0xFF24153D);
+  static const inkMuted = Color(0xFF716483);
+  static const canvas = Color(0xFFFAF7FE);
+  static const line = Color(0xFFE9DFF5);
+  static const lavender = Color(0xFFF2E9FC);
+  static const lavenderActive = Color(0xFFE7D6F8);
   static const greenBg = Color(0xFFDDF4E6);
   static const greenFg = Color(0xFF14552F);
   static const amberBg = Color(0xFFFFF0D4);
@@ -18,15 +18,151 @@ abstract final class CampusColors {
   static const redFg = Color(0xFF8F2243);
 
   static const gradient = LinearGradient(
-    colors: [Color(0xFF390D5E), Color(0xFF601BA0), Color(0xFF4A127B)],
+    colors: [Color(0xFF421378), Color(0xFF6B2DB0), Color(0xFF4A1685)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const cardGradient = LinearGradient(
-    colors: [Color(0xFF280747), Color(0xFF4A117C)],
+    colors: [Color(0xFF6222A7), Color(0xFF9551D1)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
+  );
+
+  static const softGradient = LinearGradient(
+    colors: [lavenderActive, canvas, Colors.white],
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+  );
+}
+
+class CampusBrandLockup extends StatelessWidget {
+  const CampusBrandLockup({
+    this.inverse = false,
+    this.icon = Icons.school_rounded,
+    this.logoSize = 42,
+    this.fontSize = 22,
+    super.key,
+  });
+
+  final bool inverse;
+  final IconData icon;
+  final double logoSize;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'CampusConnect university student hub',
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: logoSize,
+          height: logoSize,
+          decoration: BoxDecoration(
+            gradient: inverse
+                ? const LinearGradient(
+                    colors: [Color(0xFFB88AFF), Color(0xFF6526AD)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  )
+                : CampusColors.gradient,
+            borderRadius: BorderRadius.circular(logoSize * 0.28),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x252D0B52),
+                blurRadius: 12,
+                offset: Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Icon(icon, size: logoSize * 0.63, color: Colors.white),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -fontSize * 0.045,
+                color: inverse ? Colors.white : CampusColors.ink,
+              ),
+              children: [
+                const TextSpan(text: 'Campus'),
+                TextSpan(
+                  text: 'Connect',
+                  style: TextStyle(
+                    color: inverse ? Colors.white : CampusColors.purple,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class CampusQuickAction extends StatelessWidget {
+  const CampusQuickAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: CampusColors.lavender,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x142F1054),
+                      blurRadius: 10,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: CampusColors.purple, size: 23),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: CampusColors.ink,
+                  fontSize: 11,
+                  height: 1.15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 
@@ -91,6 +227,7 @@ class CampusHeader extends StatelessWidget {
     this.subtitle, {
     this.icon = Icons.school_outlined,
     this.trailing,
+    this.branded = false,
     super.key,
   });
 
@@ -98,11 +235,12 @@ class CampusHeader extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final Widget? trailing;
+  final bool branded;
 
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
       gradient: CampusColors.gradient,
       borderRadius: BorderRadius.circular(24),
@@ -112,40 +250,63 @@ class CampusHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, color: Colors.white, size: 24),
-            const SizedBox(width: 10),
-            const Text(
-              'CampusConnect',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-                letterSpacing: 0.2,
-              ),
-            ),
-            const Spacer(),
-            ?trailing,
+            if (branded)
+              Flexible(
+                child: CampusBrandLockup(
+                  inverse: true,
+                  icon: icon,
+                  logoSize: 36,
+                  fontSize: 18,
+                ),
+              )
+            else
+              CampusIconTile(icon, inverse: true),
+            if (trailing != null) ...[const Spacer(), trailing!],
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 14),
         Text(
           title,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
             color: Colors.white,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.5,
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            color: Color(0xFFF0DFFA),
-            height: 1.45,
-            fontSize: 14,
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: Color(0xFFF4E9FC),
+              height: 1.45,
+              fontSize: 14,
+            ),
           ),
-        ),
+        ],
       ],
+    ),
+  );
+}
+
+class CampusIconTile extends StatelessWidget {
+  const CampusIconTile(this.icon, {this.inverse = false, super.key});
+
+  final IconData icon;
+  final bool inverse;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    decoration: BoxDecoration(
+      color: inverse ? const Color(0x29FFFFFF) : CampusColors.lavender,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Icon(
+      icon,
+      size: 20,
+      color: inverse ? Colors.white : CampusColors.purple,
     ),
   );
 }
@@ -168,20 +329,20 @@ class CampusStatCard extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
     child: Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(color: CampusColors.line),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x0C391B50),
-                blurRadius: 10,
-                offset: Offset(0, 4),
+                blurRadius: 14,
+                offset: Offset(0, 5),
               ),
             ],
           ),
@@ -247,22 +408,22 @@ class CampusSectionHeader extends StatelessWidget {
           Icon(icon, color: CampusColors.purple, size: 22),
           const SizedBox(width: 8),
         ],
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: CampusColors.ink,
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: CampusColors.ink,
+            ),
           ),
         ),
-        const Spacer(),
         if (actionLabel != null && onAction != null)
           TextButton(
             onPressed: onAction,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(48, 44),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -296,7 +457,7 @@ class CampusStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground, icon) = switch (label) {
-      'Open' || 'Approved' || 'Confirmed' || 'Active' => (
+      'Open' || 'Approved' || 'Confirmed' || 'Active' || 'Accepted' => (
         CampusColors.greenBg,
         CampusColors.greenFg,
         Icons.check_circle_outline,
@@ -316,6 +477,11 @@ class CampusStatus extends StatelessWidget {
         const Color(0xFF554466),
         Icons.archive_outlined,
       ),
+      _ when label.startsWith('Waitlisted') => (
+        CampusColors.amberBg,
+        CampusColors.amberFg,
+        Icons.hourglass_top_outlined,
+      ),
       _ => (const Color(0xFFEFDEFA), const Color(0xFF54158E), null),
     };
     return Container(
@@ -331,12 +497,14 @@ class CampusStatus extends StatelessWidget {
             Icon(icon, size: 13, color: foreground),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: foreground,
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: foreground,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
             ),
           ),
         ],
@@ -350,25 +518,79 @@ class CampusFeedback extends StatelessWidget {
     this.message, {
     this.icon = Icons.info_outline,
     this.retry,
+    this.retryLabel = 'Retry',
     super.key,
   });
   final String message;
   final IconData icon;
   final VoidCallback? retry;
+  final String retryLabel;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Icon(icon, color: CampusColors.purple),
-          const SizedBox(width: 12),
-          Expanded(child: Text(message)),
-          if (retry != null)
-            TextButton(onPressed: retry, child: const Text('Retry')),
-        ],
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Card(
+      color: icon == Icons.error_outline
+          ? CampusColors.redBg
+          : CampusColors.lavender,
+      elevation: 0,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  icon,
+                  color: icon == Icons.error_outline
+                      ? CampusColors.redFg
+                      : CampusColors.purple,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                ),
+              ],
+            ),
+            if (retry != null)
+              TextButton(onPressed: retry, child: Text(retryLabel)),
+          ],
+        ),
       ),
+    ),
+  );
+}
+
+class CampusDetailRow extends StatelessWidget {
+  const CampusDetailRow(this.icon, this.label, this.value, {super.key});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CampusIconTile(icon),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.labelLarge),
+              Text(value),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }

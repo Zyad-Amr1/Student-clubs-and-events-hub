@@ -82,7 +82,7 @@ For a clean demo setup, create a dedicated local PostgreSQL role and empty datab
 psql -h localhost -U postgres -d postgres
 ```
 
-At the `psql` prompt, run `CREATE ROLE campusconnect_demo LOGIN;`, then `\password campusconnect_demo` and enter a unique demo password, followed by `CREATE DATABASE campusconnect_demo OWNER campusconnect_demo;` and `\q`. Set `DATABASE_URL` in `backend/.env` to the local `campusconnect_demo` URL using the URL-encoded demo password. Keep the `.env` file local and ignored.
+- Private database details omitted from this publication.
 
 Before any schema or account writes, print and verify the exact configured target. This extra confirmation applies before Alembic as well as before secure account provisioning:
 
@@ -112,5 +112,5 @@ Start the API from `backend` with `.env` pointing at the demo database:
 
 Keep the backend bound to localhost. For the Android emulator, configure the app's API base URL as `http://10.0.2.2:8000`. Check `http://127.0.0.1:8000/health` and `http://127.0.0.1:8000/api/v1/health/db` from the host. No LAN firewall rule is needed for the emulator's host loopback mapping.
 
-Final demo order: start PostgreSQL if needed, confirm `DATABASE_URL` still names `campusconnect_demo`, start the API with the command above, check both health URLs, launch the Android app manually, sign in as the provisioned Affairs account, approve the club and event, then sign in as Club Admin and the two students to demonstrate Head approval and FIFO promotion. Do not start or rebuild the emulator as part of backend initialization. Never point this rehearsal at `campusconnect_db` or production, and do not use production credentials.
+- Private database details omitted from this publication.
 
