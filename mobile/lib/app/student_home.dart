@@ -1,6 +1,5 @@
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
-import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/features/auth/presentation/profile_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
@@ -8,6 +7,8 @@ import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.
 import 'package:campusconnect/features/clubs/presentation/clubs_screen.dart';
 import 'package:campusconnect/features/events/presentation/my_events_screen.dart';
 import 'package:campusconnect/features/events/presentation/student_event_details_screen.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
+import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 class StudentHome extends StatefulWidget {
@@ -110,18 +111,16 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
         _reservationError = 'Could not load your reservations. Please retry.';
       }
 
+      final now = DateTime.now();
+      final hasUpcomingBooking = _reservations.any(
+        (reservation) =>
+            reservation.status != ReservationStatus.cancelled &&
+            reservation.event.startsAt.isAfter(now),
+      );
       CampusEvent? featured;
 
-      final now = DateTime.now();
-      for (final r in _reservations) {
-        if (r.status != ReservationStatus.cancelled &&
-            r.event.startsAt.isAfter(now)) {
-          featured ??= r.event;
-        }
-      }
-
-      // If no upcoming booked event, check the first club's approved events
-      if (featured == null && _clubs.isNotEmpty) {
+      // Show a public club event only when there are no upcoming bookings.
+      if (!hasUpcomingBooking && _clubs.isNotEmpty) {
         try {
           final details = await session.api.clubDetails(token, _clubs.first.id);
           for (final event in details.events) {
@@ -200,7 +199,6 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
   Widget build(BuildContext context) {
     final session = StudentSessionScope.of(context);
     final user = session.profile;
-    final firstName = user?.fullName.split(' ').first ?? 'Student';
 
     return SafeArea(
       top: false,
@@ -211,86 +209,53 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            _buildHeader(context, firstName),
+            _buildHeader(context, user),
 
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SizedBox(height: 14),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _HomeMetric(
+                          key: const ValueKey('home-metric-bookings'),
+                          value: _reservationError == null
+                              ? '${_upcomingReservations.length}'
+                              : '—',
+                          label: 'Upcoming bookings',
+                        ),
+                      ),
+                      const SizedBox(width: 20),
+                      Expanded(
+                        child: _HomeMetric(
+                          key: const ValueKey('home-metric-clubs'),
+                          value: '$_totalClubs',
+                          label: 'Campus clubs',
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 18),
-
-                  // Shortcuts map only to existing app destinations.
-                  Row(
-                    children: [
-                      CampusQuickAction(
-                        icon: Icons.groups_rounded,
-                        label: 'Explore Clubs',
-                        onTap: widget.onOpenClubs,
-                      ),
-                      CampusQuickAction(
-                        icon: Icons.event_outlined,
-                        label: 'Events',
-                        onTap: widget.onOpenCalendar,
-                      ),
-                      CampusQuickAction(
-                        icon: Icons.bookmark_border_rounded,
-                        label: 'My Bookings',
-                        onTap: widget.onOpenCalendar,
-                      ),
-                      CampusQuickAction(
-                        icon: Icons.calendar_month_outlined,
-                        label: 'Calendar',
-                        onTap: widget.onOpenCalendar,
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  Row(
-                    children: [
-                      CampusStatCard(
-                        icon: Icons.calendar_today_outlined,
-                        value: _reservationError == null
-                            ? '${_upcomingReservations.length}'
-                            : '—',
-                        label: 'Upcoming Events',
-                        onTap: widget.onOpenCalendar,
-                      ),
-                      const SizedBox(width: 10),
-                      CampusStatCard(
-                        icon: Icons.confirmation_num_outlined,
-                        value: _reservationError == null
-                            ? '${_reservations.where((r) => r.status != ReservationStatus.cancelled).length}'
-                            : '—',
-                        label: 'My Bookings',
-                        onTap: widget.onOpenCalendar,
-                      ),
-                      const SizedBox(width: 10),
-                      CampusStatCard(
-                        icon: Icons.groups_outlined,
-                        value: '$_totalClubs',
-                        label: 'Campus Clubs',
-                        onTap: widget.onOpenClubs,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
 
                   // The summary and reservation states come from the backend.
                   CampusSectionHeader(
                     title: 'Upcoming Events',
                     icon: Icons.calendar_month_outlined,
-                    actionLabel: 'View Calendar',
+                    actionLabel: 'My Bookings',
                     onAction: widget.onOpenCalendar,
                   ),
                   const SizedBox(height: 8),
-                  if (_featuredEvent != null) ...[
+                  if (_reservationError == null &&
+                      _upcomingReservations.isEmpty &&
+                      _featuredEvent != null) ...[
                     _buildFeaturedCard(context, _featuredEvent!),
-                    const SizedBox(height: 12),
+                  ] else ...[
+                    _buildUpcomingEventsList(context),
                   ],
-                  _buildUpcomingEventsList(context),
 
                   const SizedBox(height: 26),
 
@@ -314,25 +279,20 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
     );
   }
 
-  Widget _buildHeader(BuildContext context, String firstName) {
+  Widget _buildHeader(BuildContext context, StudentProfile? user) {
+    final firstName = user?.fullName.split(' ').first ?? 'Student';
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(
-        18,
+        16,
         MediaQuery.of(context).padding.top + 8,
-        18,
-        18,
+        16,
+        16,
       ),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x100F0730),
-            blurRadius: 16,
-            offset: Offset(0, 5),
-          ),
-        ],
+        border: Border(bottom: BorderSide(color: CampusColors.line)),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(18)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -340,7 +300,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
           Row(
             children: [
               const Expanded(
-                child: CampusBrandLockup(logoSize: 34, fontSize: 18),
+                child: CampusBrandLockup(logoSize: 32, fontSize: 17),
               ),
               IconButton(
                 tooltip: 'Notifications',
@@ -353,59 +313,39 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                 icon: const Icon(
                   Icons.notifications_none_rounded,
                   color: CampusColors.purple,
-                  size: 24,
+                  size: 23,
                 ),
               ),
               IconButton(
                 key: const ValueKey('header-open-profile'),
-                tooltip: 'Student profile',
-                onPressed: () =>
-                    Navigator.of(context).pushNamed(AppRoutes.profile),
-                icon: const Icon(
-                  Icons.account_circle_outlined,
-                  color: CampusColors.purple,
-                  size: 26,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hi, $firstName 👋',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontSize: 21),
-                    ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'What’s happening on campus?',
-                      style: TextStyle(
-                        color: CampusColors.inkMuted,
-                        fontSize: 13,
+                tooltip: 'Open profile',
+                onPressed: widget.onOpenProfile,
+                icon: CircleAvatar(
+                  radius: 19,
+                  backgroundColor: CampusColors.lavender,
+                  child: ClipOval(
+                    child: UploadedImage(
+                      user?.picture,
+                      size: 38,
+                      placeholder: ProfileInitials(
+                        user?.fullName ?? 'Student',
+                        size: 38,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: SizedBox(
-                  width: 100,
-                  height: 78,
-                  child: Image.asset(
-                    'assets/images/campus-hero.png',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.centerRight,
                   ),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Welcome back, $firstName',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 2),
+          const Text(
+            'Your campus life, in one place.',
+            style: TextStyle(color: CampusColors.inkMuted, fontSize: 13),
           ),
         ],
       ),
@@ -418,53 +358,53 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _openEvent(event),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Image(
-              image: AssetImage('assets/images/campus-hero.png'),
-              height: 112,
-              fit: BoxFit.cover,
-              alignment: Alignment(0, 0.35),
-              excludeFromSemantics: true,
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(9),
-                    decoration: BoxDecoration(
-                      color: CampusColors.lavender,
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Text(
-                      _formatMonthDay(event.startsAt),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: CampusColors.purpleDark,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 58,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: CampusColors.lavender,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _formatMonthDay(event.startsAt),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: CampusColors.purpleDark,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(event.title, style: theme.textTheme.titleMedium),
-                        const SizedBox(height: 2),
-                        Text('${event.venue} · ${_formatTime(event.startsAt)}'),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: CampusColors.purple,
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      event.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_formatTime(event.startsAt)} at ${event.venue}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: CampusColors.purple,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -533,12 +473,9 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                   ],
                 ),
               ),
-              Tooltip(
-                message: 'My Events Calendar',
-                child: TextButton(
-                  onPressed: widget.onOpenCalendar,
-                  child: const Text('Calendar'),
-                ),
+              TextButton(
+                onPressed: widget.onOpenClubs,
+                child: const Text('Explore clubs'),
               ),
             ],
           ),
@@ -554,7 +491,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
             margin: const EdgeInsets.only(bottom: 10),
             child: InkWell(
               onTap: () => _openEvent(reservation.event),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(
@@ -591,15 +528,13 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Container(width: 1, height: 48, color: CampusColors.line),
-                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             reservation.event.title,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 14,
@@ -608,51 +543,26 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.access_time,
-                                size: 12,
-                                color: CampusColors.inkMuted,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                _formatTime(reservation.event.startsAt),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: CampusColors.inkMuted,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(
-                                Icons.location_on_outlined,
-                                size: 12,
-                                color: CampusColors.inkMuted,
-                              ),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  reservation.event.venue,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: CampusColors.inkMuted,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            '${_formatTime(reservation.event.startsAt)} at ${reservation.event.venue}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: CampusColors.inkMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CampusStatus(
+                            reservation.status == ReservationStatus.confirmed
+                                ? 'Confirmed'
+                                : reservation.status ==
+                                      ReservationStatus.waitlisted
+                                ? 'Waiting List'
+                                : 'Cancelled',
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    CampusStatus(
-                      reservation.status == ReservationStatus.confirmed
-                          ? 'Confirmed'
-                          : reservation.status == ReservationStatus.waitlisted
-                          ? 'Waiting List'
-                          : 'Cancelled',
                     ),
                   ],
                 ),
@@ -744,19 +654,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: CampusColors.lavender,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          categoryIcon(club.category),
-                          color: CampusColors.purple,
-                          size: 22,
-                        ),
-                      ),
+                      ClubLogo(name: club.name, source: club.logoUrl, size: 44),
                       const SizedBox(height: 8),
                       Text(
                         club.name,
@@ -780,4 +678,34 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
       ),
     );
   }
+}
+
+class _HomeMetric extends StatelessWidget {
+  const _HomeMetric({required this.value, required this.label, super.key});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(color: CampusColors.ink, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 2,
+          softWrap: true,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: CampusColors.inkMuted),
+        ),
+      ],
+    ),
+  );
 }

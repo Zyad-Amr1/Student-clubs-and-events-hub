@@ -362,21 +362,24 @@ void main() {
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
 
-      String stat(String label) => tester
-          .widget<CampusStatCard>(
-            find.byWidgetPredicate(
-              (widget) => widget is CampusStatCard && widget.label == label,
-            ),
+      String metric(String key) => tester
+          .widget<Text>(
+            find
+                .descendant(
+                  of: find.byKey(ValueKey(key)),
+                  matching: find.byType(Text),
+                )
+                .first,
           )
-          .value;
+          .data!;
 
       final error = find.text(
         'Could not load your reservations. Please retry.',
       );
       expect(reservationRequests, 1);
-      expect(stat('Upcoming Events'), '—');
-      expect(stat('My Bookings'), '—');
-      expect(stat('Campus Clubs'), '1');
+      expect(metric('home-metric-bookings'), '—');
+      expect(metric('home-metric-clubs'), '1');
+      expect(find.byType(CampusQuickAction), findsNothing);
       expect(error, findsOneWidget);
       expect(find.text('No upcoming reservations'), findsNothing);
       final retry = find.widgetWithText(TextButton, 'Retry');
@@ -388,12 +391,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(reservationRequests, 2);
-      expect(stat('Upcoming Events'), '1');
-      expect(stat('My Bookings'), '1');
+      expect(metric('home-metric-bookings'), '1');
       expect(error, findsNothing);
       expect(retry, findsNothing);
-      expect(find.text('Recovered Robotics Workshop'), findsWidgets);
-      expect(find.text('Confirmed'), findsWidgets);
+      expect(find.text('Recovered Robotics Workshop'), findsOneWidget);
+      expect(find.text('Confirmed'), findsOneWidget);
     },
   );
 }
