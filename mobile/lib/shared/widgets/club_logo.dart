@@ -35,7 +35,9 @@ class ClubLogo extends StatelessWidget {
     final words = name
         .trim()
         .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty);
+        .where((word) => word.isNotEmpty)
+        .toList(growable: false);
+    if (words.isEmpty) return '?';
     return words
         .take(2)
         .map((word) => String.fromCharCode(word.runes.first))

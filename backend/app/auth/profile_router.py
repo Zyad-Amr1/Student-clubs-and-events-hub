@@ -72,10 +72,14 @@ def academic_catalog(_: Annotated[AuthenticatedIdentity, Depends(STUDENT)]):
 @router.put("/me", response_model=AuthenticatedUser)
 def edit_profile(
     data: ProfileUpdate,
-    identity: Annotated[AuthenticatedIdentity, Depends(STUDENT)],
+    identity: Annotated[AuthenticatedIdentity, Depends(current_identity)],
     db: Annotated[Session, Depends(get_db)],
 ):
     user = identity.user
+    if user.account_type != AccountType.STUDENT and any(
+        value is not None for value in (data.faculty, data.department, data.academic_year)
+    ):
+        raise HTTPException(403, "Academic details are only available to Student accounts.")
     if "picture_base64" in data.model_fields_set:
         try:
             user.profile_picture_url = (
@@ -84,9 +88,10 @@ def edit_profile(
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
     user.full_name = data.full_name
-    user.faculty = data.faculty
-    user.department = data.department
-    user.academic_year = data.academic_year
+    if user.account_type == AccountType.STUDENT:
+        user.faculty = data.faculty
+        user.department = data.department
+        user.academic_year = data.academic_year
     db.commit()
     db.refresh(user)
     return user

@@ -409,12 +409,38 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
                   selected: _showEvents,
                   onSelected: (selected) =>
                       setState(() => _showEvents = selected),
+                  selectedColor: CampusColors.purple,
+                  backgroundColor: Colors.white,
+                  checkmarkColor: Colors.white,
+                  showCheckmark: true,
+                  side: BorderSide(
+                    color: _showEvents
+                        ? CampusColors.purple
+                        : CampusColors.line,
+                  ),
+                  labelStyle: TextStyle(
+                    color: _showEvents ? Colors.white : CampusColors.purple,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 FilterChip(
                   label: const Text('Interviews'),
                   selected: _showInterviews,
                   onSelected: (selected) =>
                       setState(() => _showInterviews = selected),
+                  selectedColor: CampusColors.purple,
+                  backgroundColor: Colors.white,
+                  checkmarkColor: Colors.white,
+                  showCheckmark: true,
+                  side: BorderSide(
+                    color: _showInterviews
+                        ? CampusColors.purple
+                        : CampusColors.line,
+                  ),
+                  labelStyle: TextStyle(
+                    color: _showInterviews ? Colors.white : CampusColors.purple,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),

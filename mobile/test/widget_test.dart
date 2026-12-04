@@ -3,8 +3,13 @@ import 'dart:convert';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/session.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+const _testLogo =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAZElEQVR4nI3R0Q3AIAgE0MNh6iyOUgdylDKL09AYTaFYTfkkD7gEEpEcGesqNYUcudS0ETlyALByXQBo6NM9QpFzVgCg87jcgj5gm7ppUy/Ur8z5FNkczg3kkjrX0Cycoz9vuQF8PUBV910XmAAAAABJRU5ErkJggg==';
 
 class _MemoryStore implements TokenStore {
   String? token;
@@ -26,11 +31,16 @@ class _MockTransport implements ApiTransport {
     this.empty = false,
     this.browseFails = false,
     this.multiPage = false,
+    this.withLogo = false,
+    this.twoClubs = false,
   });
   final bool empty;
   final bool browseFails;
   final bool multiPage;
+  final bool withLogo;
+  final bool twoClubs;
   final browseQueries = <Map<String, String>>[];
+  final profileUpdates = <JsonObject>[];
   final List<String> paths = [];
 
   @override
@@ -41,6 +51,26 @@ class _MockTransport implements ApiTransport {
     String? body,
   }) async {
     paths.add(uri.path);
+    if (method == 'PUT' && uri.path.endsWith('/me')) {
+      final update = (jsonDecode(body!) as Map).cast<String, dynamic>();
+      profileUpdates.add(update);
+      final picture = update['picture_base64'] as String?;
+      return ApiReply(
+        200,
+        jsonEncode({
+          'id': '11111111-1111-4111-8111-111111111111',
+          'full_name': update['full_name'],
+          'email': 'student@example.edu',
+          'university_id': 'S-001',
+          'account_type': 'student',
+          'is_active': true,
+          'created_at': '2026-11-24T12:00:00Z',
+          'profile_picture_url': picture == null
+              ? null
+              : 'data:image/jpeg;base64,$picture',
+        }),
+      );
+    }
     if (uri.path.endsWith('/register')) {
       return ApiReply(
         201,
@@ -65,6 +95,12 @@ class _MockTransport implements ApiTransport {
       return const ApiReply(
         200,
         '{"id":"11111111-1111-4111-8111-111111111111","full_name":"Student User","email":"student@example.edu","university_id":"S-001","account_type":"student","is_active":true,"created_at":"2026-11-24T12:00:00Z"}',
+      );
+    }
+    if (uri.path.endsWith('/academic-catalog')) {
+      return const ApiReply(
+        200,
+        '{"faculties":{"Engineering":["Computer Engineering"],"Science":["Physics"]},"years":[1,2,3,4,5]}',
       );
     }
     if (uri.path.endsWith('/logout')) return const ApiReply(204, '');
@@ -105,15 +141,63 @@ class _MockTransport implements ApiTransport {
           '{"clubs":[],"page":1,"page_size":20,"total":0}',
         );
       }
+      if (twoClubs) {
+        return ApiReply(
+          200,
+          jsonEncode({
+            'clubs': [
+              {
+                'id': 'engineering',
+                'name': 'Mock Campus Engineering Club',
+                'description': 'Backend returned club',
+                'category': 'Academic',
+                'logo_url': withLogo ? _testLogo : null,
+              },
+              {
+                'id': 'music',
+                'name': 'Music Society',
+                'description': 'Student musicians',
+                'category': 'Arts',
+                'logo_url': withLogo ? _testLogo : null,
+              },
+            ],
+            'page': 1,
+            'page_size': 20,
+            'total': 2,
+          }),
+        );
+      }
       return const ApiReply(
         200,
         '{"clubs":[{"id":"22222222-2222-4222-8222-222222222222","name":"Mock Campus Engineering Club","description":"Backend returned club","category":"Academic","logo_url":null}],"page":1,"page_size":20,"total":1}',
       );
     }
     if (uri.path.startsWith('/api/v1/clubs/')) {
-      return const ApiReply(
+      return ApiReply(
         200,
-        '{"club":{"id":"22222222-2222-4222-8222-222222222222","name":"Mock Campus Engineering Club","description":"Backend returned club","category":"Academic","logo_url":null},"events":[{"id":"33333333-3333-4333-8333-333333333333","title":"Published Event From API","description":"Approved by Student Affairs","venue":"Main Hall","starts_at":"2030-05-10T12:00:00+00:00","ends_at":null,"seat_capacity":50}],"page":1,"page_size":20,"total":1}',
+        jsonEncode({
+          'club': {
+            'id': '22222222-2222-4222-8222-222222222222',
+            'name': 'Mock Campus Engineering Club',
+            'description': 'Backend returned club',
+            'category': 'Academic',
+            'logo_url': withLogo ? _testLogo : null,
+          },
+          'events': [
+            {
+              'id': '33333333-3333-4333-8333-333333333333',
+              'title': 'Published Event From API',
+              'description': 'Approved by Student Affairs',
+              'venue': 'Main Hall',
+              'starts_at': '2030-05-10T12:00:00+00:00',
+              'ends_at': null,
+              'seat_capacity': 50,
+            },
+          ],
+          'page': 1,
+          'page_size': 20,
+          'total': 1,
+        }),
       );
     }
     return const ApiReply(404, '{"detail":"Not found"}');
@@ -253,6 +337,128 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('retry-clubs')), findsOneWidget);
+  });
+
+  testWidgets(
+    'Explore Clubs uses uploaded logos in a two-column grid without a banner',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(_MockTransport(withLogo: true, twoClubs: true), _MemoryStore()),
+      );
+      await tester.pumpAndSettle();
+      await _login(tester);
+
+      expect(find.text('Find Your Community'), findsNothing);
+      expect(find.byKey(const ValueKey('club-search')), findsOneWidget);
+      expect(find.byTooltip('Search clubs'), findsNothing);
+      expect(find.byTooltip('Request a new club'), findsOneWidget);
+      expect(find.byType(ClubLogo), findsNWidgets(2));
+      expect(find.byType(Image), findsNWidgets(2));
+
+      final engineering = tester.getTopLeft(
+        find.byKey(const ValueKey('club-engineering')),
+      );
+      final music = tester.getTopLeft(find.byKey(const ValueKey('club-music')));
+      expect(engineering.dy, music.dy);
+      expect(engineering.dx, lessThan(music.dx));
+    },
+  );
+
+  testWidgets('club details lead with the uploaded logo and readable About', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(_MockTransport(withLogo: true), _MemoryStore()),
+    );
+    await tester.pumpAndSettle();
+    await _login(tester);
+    await tester.tap(find.text('Mock Campus Engineering Club'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ClubLogo), findsOneWidget);
+    expect(find.text('About'), findsOneWidget);
+    expect(find.text('Backend returned club'), findsOneWidget);
+    expect(find.text('Apply to join'), findsOneWidget);
+    expect(find.text('My Applications'), findsOneWidget);
+  });
+
+  testWidgets('profile avatar opens profile picture management', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(_MockTransport(), _MemoryStore()));
+    await tester.pumpAndSettle();
+    await _login(tester);
+    await tester.tap(find.byKey(const ValueKey('open-profile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-picture')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('Choose picture'), findsOneWidget);
+    expect(find.text('Remove picture'), findsOneWidget);
+  });
+
+  testWidgets('profile pictures can be selected, saved and removed', (
+    tester,
+  ) async {
+    const picker = MethodChannel('campusconnect/images');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      expect(call.method, 'pick');
+      return Uint8List.fromList(base64Decode(_testLogo.split(',').last));
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(picker, null));
+
+    final transport = _MockTransport();
+    await tester.pumpWidget(_app(transport, _MemoryStore()));
+    await tester.pumpAndSettle();
+    await _login(tester);
+    await tester.tap(find.byKey(const ValueKey('open-profile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('profile-picture')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose picture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Picture selected'), findsOneWidget);
+    final profileForm = find.byKey(const ValueKey('edit-profile-form'));
+    final profileScroller = find
+        .descendant(
+          of: profileForm,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Save profile'),
+      160,
+      scrollable: profileScroller,
+    );
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(
+      transport.profileUpdates.single['picture_base64'],
+      _testLogo.split(',').last,
+    );
+    expect(find.byType(Image), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('profile-picture')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove picture'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Save profile'),
+      160,
+      scrollable: profileScroller,
+    );
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    expect(transport.profileUpdates.last['picture_base64'], isNull);
+    expect(find.byType(Image), findsNothing);
   });
 
   testWidgets(

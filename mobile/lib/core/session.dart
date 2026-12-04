@@ -152,6 +152,22 @@ class StudentSession extends ChangeNotifier {
   List<SavedAccount> get savedAccounts =>
       _accounts.values.map((account) => account.public).toList(growable: false);
 
+  /// Loads a saved account's current server-side picture without persisting it
+  /// beside the encrypted session token.
+  Future<String?> savedAccountPicture(String id) async {
+    final account = _accounts[id];
+    if (account == null) return null;
+    if (_profile?.id == id) return _profile?.picture;
+    final token = account.token;
+    if (token == null) return null;
+    try {
+      final profile = await api.profile(token);
+      return profile.id == id ? profile.picture : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<T> _serialize<T>(Future<T> Function() action) {
     final next = _pendingChange.then((_) => action());
     _pendingChange = next.then<void>(

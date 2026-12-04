@@ -6,8 +6,8 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
-import 'package:campusconnect/core/club_categories.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -161,10 +161,21 @@ class _ClubsScreenState extends State<ClubsScreen> {
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
               ),
               actions: [
-                IconButton(
-                  tooltip: 'Search clubs',
-                  onPressed: _searchFocus.requestFocus,
-                  icon: const Icon(Icons.search_rounded),
+                IconButton.filledTonal(
+                  key: const ValueKey('clubs-request-new-club'),
+                  tooltip: 'Request a new club',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const ClubRequestsScreen(openNewRequest: true),
+                    ),
+                  ),
+                  style: IconButton.styleFrom(
+                    foregroundColor: CampusColors.purple,
+                    backgroundColor: CampusColors.lavender,
+                    minimumSize: const Size.square(48),
+                  ),
+                  icon: const Icon(Icons.add_rounded),
                 ),
                 const SizedBox(width: 8),
               ],
@@ -173,111 +184,89 @@ class _ClubsScreenState extends State<ClubsScreen> {
                 child: Divider(height: 1, color: CampusColors.line),
               ),
             ),
-            if (MediaQuery.viewInsetsOf(context).bottom == 0)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _DiscoveryBanner(onExplore: _searchFocus.requestFocus),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: const ValueKey('clubs-request-new-club'),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Request a New Club'),
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) =>
-                                const ClubRequestsScreen(openNewRequest: true),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
           ],
           body: Column(
             children: [
-              // Search + Filter bar
-              Container(
-                color: CampusColors.canvas,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Column(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            inputFormatters: humanTextFormatters,
-                            key: const ValueKey('club-search'),
-                            controller: _searchController,
-                            focusNode: _searchFocus,
-                            onChanged: (_) => _criteriaChanged(),
-                            maxLength: 120,
-                            decoration: InputDecoration(
-                              hintText:
-                                  'Search clubs (e.g., Robotics, AI, Media)...',
-                              prefixIcon: const Icon(Icons.search),
-                              counterText: '',
-                              suffixIcon: _searchController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        _criteriaChanged();
-                                      },
-                                    )
-                                  : null,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                            ),
+                    Expanded(
+                      child: TextField(
+                        inputFormatters: humanTextFormatters,
+                        key: const ValueKey('club-search'),
+                        controller: _searchController,
+                        focusNode: _searchFocus,
+                        onChanged: (_) => _criteriaChanged(),
+                        maxLength: 120,
+                        decoration: InputDecoration(
+                          hintText: 'Search clubs by name',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          counterText: '',
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  tooltip: 'Clear search',
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    _criteriaChanged();
+                                  },
+                                )
+                              : null,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        // Filter icon
-                        IconButton.outlined(
-                          tooltip: 'Filter by category',
-                          onPressed: () => _showFilterSheet(context),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(48),
-                            backgroundColor: Colors.white,
-                            side: const BorderSide(color: CampusColors.line),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          icon: Icon(
-                            Icons.tune_rounded,
-                            color: _categoryController.text.isNotEmpty
-                                ? CampusColors.purple
-                                : CampusColors.inkMuted,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    // Custom categories remain searchable for older club records.
-                    if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
-                      const SizedBox(height: 6),
-                      _buildCategoryChips(),
-                    ],
-                    const SizedBox(height: 8),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Filter by category',
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('club-category-filter'),
+                        onPressed: () => _showFilterSheet(context),
+                        icon: const Icon(Icons.tune_rounded, size: 18),
+                        label: const Text('Category'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          backgroundColor: _categoryController.text.isEmpty
+                              ? Colors.white
+                              : CampusColors.lavender,
+                          side: BorderSide(
+                            color: _categoryController.text.isEmpty
+                                ? CampusColors.line
+                                : CampusColors.purple,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
+              if (_filtered)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: TextButton.icon(
+                      onPressed: _clearFilters,
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: const Text('Clear filters'),
+                    ),
+                  ),
+                ),
               if (!_loading && _clubs.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
                   child: Row(
                     children: [
                       Text(
-                        '$_total ${_total == 1 ? 'Club' : 'Clubs'}',
+                        '$_total ${_total == 1 ? 'club' : 'clubs'}',
                         style: const TextStyle(
                           color: CampusColors.ink,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           fontSize: 14,
                         ),
                       ),
@@ -290,14 +279,13 @@ class _ClubsScreenState extends State<ClubsScreen> {
                             visualDensity: VisualDensity.compact,
                           ),
                           child: Text(
-                            _loadingMore ? 'Loading…' : 'Load more',
-                            style: const TextStyle(fontSize: 11),
+                            _loadingMore ? 'Loading...' : 'Load more',
+                            style: const TextStyle(fontSize: 12),
                           ),
                         ),
                     ],
                   ),
                 ),
-              // Club list
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
@@ -305,6 +293,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
                     ? _MessageState(
                         message: _error!,
                         onRetry: () => _load(reset: true),
+                        actionLabel: 'Retry',
                       )
                     : _clubs.isEmpty
                     ? _MessageState(
@@ -318,102 +307,53 @@ class _ClubsScreenState extends State<ClubsScreen> {
                       )
                     : RefreshIndicator(
                         onRefresh: () => _load(reset: true),
-                        child: ListView.builder(
+                        child: ListView(
                           key: const ValueKey('club-list'),
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                          itemCount: _clubs.length + (_error != null ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index == _clubs.length) {
-                              return Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: _error != null
-                                      ? Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(_error!),
-                                            TextButton(
-                                              onPressed: _loadingMore
-                                                  ? null
-                                                  : () => _load(),
-                                              child: const Text('Retry'),
-                                            ),
-                                          ],
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                              );
-                            }
-                            final club = _clubs[index];
-                            return _ClubCard(
-                              key: ValueKey('club-${club.id}'),
-                              club: club,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (context) =>
-                                      ClubDetailsScreen(club: club),
+                          children: [
+                            GridView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              gridDelegate:
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: 220,
+                                    mainAxisExtent: 208,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
+                              itemCount: _clubs.length,
+                              itemBuilder: (context, index) {
+                                final club = _clubs[index];
+                                return _ClubCard(
+                                  key: ValueKey('club-${club.id}'),
+                                  club: club,
+                                  onTap: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          ClubDetailsScreen(club: club),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            if (_error != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: CampusFeedback(
+                                  _error!,
+                                  icon: Icons.error_outline,
+                                  retry: () => _load(),
+                                  retryLabel: 'Retry',
                                 ),
                               ),
-                            );
-                          },
+                          ],
                         ),
                       ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  // Category quick-filter chips
-  Widget _buildCategoryChips() {
-    final categories = [
-      ('All Clubs', '', Icons.grid_view_rounded),
-      for (final category in clubCategories)
-        (category, category, categoryIcon(category)),
-    ];
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: categories.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final (label, value, icon) = categories[i];
-          final selected = _categoryController.text == value;
-          return Center(
-            child: ChoiceChip(
-              selected: selected,
-              onSelected: (_) {
-                _categoryController.text = value;
-                _criteriaChanged();
-              },
-              showCheckmark: false,
-              selectedColor: CampusColors.purple,
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 14,
-                    color: selected ? Colors.white : CampusColors.inkMuted,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: selected ? Colors.white : CampusColors.inkMuted,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -479,137 +419,52 @@ class _ClubCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 8),
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: CampusColors.lavender,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                categoryIcon(club.category),
-                color: CampusColors.purple,
-                size: 24,
+            Center(
+              child: ClubLogo(name: club.name, source: club.logoUrl, size: 68),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              club.name,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: CampusColors.ink,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                height: 1.15,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    club.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: CampusColors.ink,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    club.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: CampusColors.inkMuted,
-                      fontSize: 10,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
+            const Spacer(),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
                     club.category,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: CampusColors.purple,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Tooltip(
-              message: 'View ${club.name}',
-              child: const Icon(
-                Icons.chevron_right_rounded,
-                color: CampusColors.purple,
-                size: 24,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _DiscoveryBanner extends StatelessWidget {
-  const _DiscoveryBanner({required this.onExplore});
-
-  final VoidCallback onExplore;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: CampusColors.purpleDark,
-    borderRadius: BorderRadius.circular(22),
-    child: InkWell(
-      onTap: onExplore,
-      borderRadius: BorderRadius.circular(22),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: CampusColors.cardGradient,
-          borderRadius: BorderRadius.circular(22),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -4,
-              top: -23,
-              child: Icon(
-                Icons.school_rounded,
-                size: 144,
-                color: Colors.white.withValues(alpha: 0.12),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 54, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text(
-                    'Find Your Community',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                      height: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Discover student clubs and meet like-minded peers.',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.88),
-                      fontSize: 11,
-                      height: 1.3,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: CampusColors.purple,
+                  size: 20,
+                ),
+              ],
             ),
           ],
         ),

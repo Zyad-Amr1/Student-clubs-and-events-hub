@@ -4,6 +4,7 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/session.dart';
 import 'package:campusconnect/features/auth/presentation/auth_screen.dart';
+import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SavedAccountsButton extends StatelessWidget {
@@ -34,6 +35,13 @@ class SavedAccountsScreen extends StatefulWidget {
 
 class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
   String? _error;
+  final Map<String, Future<String?>> _pictures = {};
+
+  Future<String?> _pictureFor(StudentSession session, SavedAccount account) =>
+      _pictures.putIfAbsent(
+        account.id,
+        () => session.savedAccountPicture(account.id),
+      );
 
   Future<void> _select(SavedAccount account) async {
     setState(() => _error = null);
@@ -124,8 +132,24 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
                   ListTile(
                     key: ValueKey('saved-account-${account.id}'),
                     contentPadding: EdgeInsets.zero,
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.person_outline),
+                    leading: FutureBuilder<String?>(
+                      future: _pictureFor(session, account),
+                      builder: (context, snapshot) => CircleAvatar(
+                        backgroundColor: CampusColors.lavender,
+                        child: ClipOval(
+                          child: UploadedImage(
+                            snapshot.data ??
+                                (session.profile?.id == account.id
+                                    ? session.profile?.picture
+                                    : null),
+                            size: 44,
+                            placeholder: ProfileInitials(
+                              account.fullName,
+                              size: 44,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                     title: Text(account.fullName),
                     subtitle: Text(

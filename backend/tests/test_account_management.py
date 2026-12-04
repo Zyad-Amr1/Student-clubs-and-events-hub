@@ -2,7 +2,10 @@ import base64
 from io import BytesIO
 
 from PIL import Image
+from sqlalchemy.orm import Session
 
+from app.auth.passwords import hash_password
+from app.models.user import AccountType, User
 from test_user_postgresql import registration_body
 
 
@@ -132,3 +135,48 @@ def test_profile_accepts_optional_academics_and_clears_department_when_faculty_c
             "department": "Mechanical Engineering", "academic_year": invalid_year,
         })
         assert rejected.status_code == 422
+
+
+def test_student_affairs_can_update_only_their_own_name_and_picture(auth_client, migrated_engine):
+    with Session(migrated_engine) as db:
+        affairs = User(
+            full_name="Student Affairs",
+            email="affairs@example.edu",
+            university_id="AFFAIRS-001",
+            password_hash=hash_password("TestAccount#123"),
+            account_type=AccountType.STUDENT_AFFAIRS,
+        )
+        db.add(affairs)
+        db.commit()
+
+    login = auth_client.post("/api/v1/auth/login", json={
+        "email": "affairs@example.edu", "password": "TestAccount#123",
+    })
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    image = BytesIO()
+    Image.new("RGB", (10, 10), "purple").save(image, format="PNG")
+    update = auth_client.put("/api/v1/auth/me", headers=headers, json={
+        "full_name": "Student Affairs Team",
+        "faculty": None,
+        "department": None,
+        "academic_year": None,
+        "picture_base64": base64.b64encode(image.getvalue()).decode(),
+    })
+    assert update.status_code == 200, update.text
+    assert update.json()["account_type"] == "student_affairs"
+    assert update.json()["full_name"] == "Student Affairs Team"
+    assert update.json()["profile_picture_url"].startswith("data:image/jpeg;base64,")
+
+    forbidden_academics = auth_client.put("/api/v1/auth/me", headers=headers, json={
+        "full_name": "Student Affairs Team",
+        "faculty": "Science",
+        "department": None,
+        "academic_year": None,
+    })
+    assert forbidden_academics.status_code == 403
+
+    own_profile = auth_client.get("/api/v1/auth/me", headers=headers)
+    assert own_profile.status_code == 200
+    assert own_profile.json()["email"] == "affairs@example.edu"
+    assert own_profile.json()["account_type"] == "student_affairs"

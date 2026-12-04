@@ -5,6 +5,7 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:campusconnect/features/events/presentation/student_event_details_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +28,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
   bool _loadingMore = false;
   bool _applying = false;
   bool _hasApplication = false;
+  bool _descriptionExpanded = false;
   String? _error;
 
   Future<void> _apply() async {
@@ -111,8 +113,9 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final club = _details?.club ?? widget.club;
+    final expandable = club.description.length > 180;
     return Scaffold(
-      appBar: AppBar(title: Text(club.name)),
+      appBar: AppBar(title: const Text('Club details')),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -133,41 +136,72 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                 child: ListView(
                   key: const ValueKey('club-details'),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                   children: [
-                    CampusHeader(
-                      club.name,
-                      club.category,
-                      icon: Icons.groups_outlined,
-                      trailing:
-                          (club.logoUrl?.startsWith(
-                                'data:image/jpeg;base64,',
-                              ) ??
-                              false)
-                          ? UploadedImage(club.logoUrl, size: 48)
-                          : null,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        ClubLogo(
+                          name: club.name,
+                          source: club.logoUrl,
+                          size: 78,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                club.name,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                club.category,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: CampusColors.purple),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          club.description,
-                          style: Theme.of(context).textTheme.bodyLarge,
+                    const Divider(height: 28),
+                    const CampusSectionHeader(title: 'About'),
+                    Text(
+                      club.description,
+                      maxLines: expandable && !_descriptionExpanded ? 4 : null,
+                      overflow: expandable && !_descriptionExpanded
+                          ? TextOverflow.ellipsis
+                          : TextOverflow.clip,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    if (expandable)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => setState(
+                            () => _descriptionExpanded = !_descriptionExpanded,
+                          ),
+                          child: Text(
+                            _descriptionExpanded ? 'Show less' : 'Read more',
+                          ),
                         ),
                       ),
-                    ),
+                    const SizedBox(height: 10),
                     const SizedBox(height: 8),
                     FilledButton(
                       onPressed: _applying || _hasApplication ? null : _apply,
                       child: Text(
-                        _hasApplication
+                        _applying
+                            ? 'Submitting...'
+                            : _hasApplication
                             ? 'Application on file'
                             : 'Apply to join',
                       ),
                     ),
                     Align(
-                      alignment: Alignment.centerRight,
+                      alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -177,13 +211,11 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                         child: const Text('My Applications'),
                       ),
                     ),
+                    const CampusSectionHeader(title: 'Club Head'),
                     _buildClubHead(club),
-                    const SizedBox(height: 12),
+                    const CampusSectionHeader(title: 'Gallery'),
                     ClubGallery(clubId: club.id),
-                    const SizedBox(height: 12),
-                    const CampusSectionHeader(
-                      title: 'Upcoming approved events',
-                    ),
+                    const CampusSectionHeader(title: 'Upcoming events'),
                     if (_events.isEmpty)
                       const CampusFeedback(
                         'No upcoming published events for this club.',
@@ -192,29 +224,78 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                     for (final event in _events)
                       Card(
                         key: ValueKey('event-${event.id}'),
-                        child: ListTile(
-                          title: Text(event.title),
-                          leading: const CampusIconTile(Icons.event_outlined),
-                          trailing: const Icon(Icons.chevron_right),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) =>
                                   StudentEventDetailsScreen(event: event),
                             ),
                           ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(event.description),
-                              const SizedBox(height: 8),
-                              Text('Venue: ${event.venue}'),
-                              Text(_formatEventTime(context, event.startsAt)),
-                              Text('Capacity: ${event.seatCapacity}'),
-                            ],
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 56,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: CampusColors.lavender,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    MaterialLocalizations.of(
+                                      context,
+                                    ).formatShortDate(event.startsAt.toLocal()),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: CampusColors.purpleDark,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        event.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${_formatEventTime(context, event.startsAt)} at ${event.venue}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: CampusColors.purple,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    if (_error != null && _details != null) Text(_error!),
+                    if (_error != null && _details != null)
+                      CampusFeedback(_error!, icon: Icons.error_outline),
                     if (_events.length < _total)
                       TextButton(
                         key: const ValueKey('load-more-events'),
@@ -236,9 +317,18 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
       return Card(
         child: ListTile(
           key: const ValueKey('public-club-head'),
-          leading: UploadedImage(head.profilePictureUrl, size: 44),
+          leading: CircleAvatar(
+            radius: 22,
+            backgroundColor: CampusColors.lavender,
+            child: ClipOval(
+              child: UploadedImage(
+                head.profilePictureUrl,
+                size: 44,
+                placeholder: ProfileInitials(head.fullName, size: 44),
+              ),
+            ),
+          ),
           title: Text(head.fullName),
-          subtitle: const Text('Club Head'),
         ),
       );
     }

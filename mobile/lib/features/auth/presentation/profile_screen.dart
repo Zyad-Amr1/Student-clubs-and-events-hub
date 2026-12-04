@@ -24,6 +24,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _switching = false;
   String? _clubError;
 
+  Future<void> _editProfile(StudentProfile user) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => EditProfileScreen(user)));
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -121,18 +127,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
                   child: Column(
                     children: [
-                      Container(
-                        width: 94,
-                        height: 94,
-                        padding: const EdgeInsets.all(3),
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: CampusColors.gradient,
-                        ),
-                        child: ClipOval(
-                          child: ColoredBox(
-                            color: CampusColors.lavender,
-                            child: UploadedImage(user.picture, size: 88),
+                      Semantics(
+                        button: true,
+                        label: 'Edit profile picture',
+                        child: InkWell(
+                          key: const ValueKey('profile-picture'),
+                          customBorder: const CircleBorder(),
+                          onTap: () => _editProfile(user),
+                          child: Stack(
+                            alignment: Alignment.bottomRight,
+                            children: [
+                              Container(
+                                width: 94,
+                                height: 94,
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: CampusColors.gradient,
+                                ),
+                                child: ClipOval(
+                                  child: ColoredBox(
+                                    color: CampusColors.lavender,
+                                    child: UploadedImage(
+                                      user.picture,
+                                      size: 88,
+                                      placeholder: ProfileInitials(
+                                        user.fullName,
+                                        size: 88,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const CircleAvatar(
+                                radius: 15,
+                                backgroundColor: Colors.white,
+                                child: Icon(
+                                  Icons.edit_outlined,
+                                  size: 18,
+                                  color: CampusColors.purple,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -267,17 +303,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: const Text('University ID'),
                     subtitle: Text(user.universityId),
                   ),
-                  if (user.accountType == 'student')
-                    ListTile(
-                      leading: const Icon(Icons.edit_outlined),
-                      title: const Text('Edit Profile'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => EditProfileScreen(user),
-                        ),
-                      ),
-                    ),
+                  ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: const Text('Edit profile'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _editProfile(user),
+                  ),
                 ],
               ),
             ),

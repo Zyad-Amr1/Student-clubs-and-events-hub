@@ -284,6 +284,23 @@ void main() {
     expect(find.text('Events'), findsOneWidget);
     expect(find.text('Interviews'), findsOneWidget);
 
+    final eventChipFinder = find.widgetWithText(FilterChip, 'Events');
+    final selectedEventChip = tester.widget<FilterChip>(eventChipFinder);
+    expect(selectedEventChip.selected, isTrue);
+    expect(selectedEventChip.selectedColor, CampusColors.purple);
+    expect(selectedEventChip.checkmarkColor, Colors.white);
+    expect(selectedEventChip.showCheckmark, isTrue);
+    await tester.tap(eventChipFinder);
+    await tester.pumpAndSettle();
+    final unselectedEventChip = tester.widget<FilterChip>(eventChipFinder);
+    expect(unselectedEventChip.selected, isFalse);
+    expect(unselectedEventChip.backgroundColor, Colors.white);
+    expect(unselectedEventChip.side, BorderSide(color: CampusColors.line));
+    expect(find.byKey(ValueKey('calendar-event-$eventId')), findsNothing);
+    await tester.tap(eventChipFinder);
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('calendar-event-$eventId')), findsOneWidget);
+
     await scrollCalendarTo(
       tester,
       find.byKey(ValueKey('calendar-event-$eventId')),

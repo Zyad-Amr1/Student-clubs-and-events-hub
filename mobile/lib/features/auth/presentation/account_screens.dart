@@ -39,6 +39,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _initialized = false;
 
   void _loadCatalog() {
+    if (widget.profile.accountType != 'student') {
+      _catalog = Future.value({
+        'faculties': <String, List<String>>{},
+        'years': <int>[],
+      });
+      return;
+    }
     final session = StudentSessionScope.of(context);
     _catalog = session.authenticated(session.api.academicCatalog);
   }
@@ -86,9 +93,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       await StudentSessionScope.of(context).updateProfile({
         'full_name': _name.text.trim(),
-        'faculty': _faculty,
-        'department': _department,
-        'academic_year': _year,
+        if (widget.profile.accountType == 'student') ...{
+          'faculty': _faculty,
+          'department': _department,
+          'academic_year': _year,
+        },
         if (_changedImage) 'picture_base64': _image,
       });
       if (mounted) Navigator.of(context).pop();
@@ -150,6 +159,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             faculties[_faculty]?.cast<String>() ?? const <String>[];
         final years = (snapshot.data!['years'] as List).cast<int>();
         return ListView(
+          key: const ValueKey('edit-profile-form'),
           padding: const EdgeInsets.all(20),
           children: [
             Card(
@@ -158,12 +168,39 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   children: [
-                    UploadedImage(
-                      _changedImage
-                          ? (_image == null
-                                ? null
-                                : 'data:image/jpeg;base64,$_image')
-                          : widget.profile.picture,
+                    Semantics(
+                      button: true,
+                      label: 'Choose profile picture',
+                      child: InkWell(
+                        onTap: _busy ? null : _pick,
+                        customBorder: const CircleBorder(),
+                        child: Stack(
+                          alignment: Alignment.bottomRight,
+                          children: [
+                            UploadedImage(
+                              _changedImage
+                                  ? (_image == null
+                                        ? null
+                                        : 'data:image/jpeg;base64,$_image')
+                                  : widget.profile.picture,
+                              size: 88,
+                              placeholder: ProfileInitials(
+                                widget.profile.fullName,
+                                size: 88,
+                              ),
+                            ),
+                            const CircleAvatar(
+                              radius: 15,
+                              backgroundColor: Colors.white,
+                              child: Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: CampusColors.purple,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                     Wrap(
                       alignment: WrapAlignment.center,
@@ -201,31 +238,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             Text('Email · ${widget.profile.email}'),
             Text('University ID · ${widget.profile.universityId}'),
-            const SizedBox(height: 12),
-            const CampusSectionHeader(title: 'Academic information'),
-            _dropdown(
-              'Faculty',
-              _faculty,
-              faculties.keys,
-              (value) => setState(() {
-                _faculty = value;
-                if (!(faculties[value]?.contains(_department) ?? false)) {
-                  _department = null;
-                }
-              }),
-            ),
-            _dropdown(
-              'Department',
-              _department,
-              departments,
-              (value) => setState(() => _department = value),
-            ),
-            _dropdown(
-              'Academic year',
-              _year,
-              years,
-              (value) => setState(() => _year = value),
-            ),
+            if (widget.profile.accountType == 'student') ...[
+              const SizedBox(height: 12),
+              const CampusSectionHeader(title: 'Academic information'),
+              _dropdown(
+                'Faculty',
+                _faculty,
+                faculties.keys,
+                (value) => setState(() {
+                  _faculty = value;
+                  if (!(faculties[value]?.contains(_department) ?? false)) {
+                    _department = null;
+                  }
+                }),
+              ),
+              _dropdown(
+                'Department',
+                _department,
+                departments,
+                (value) => setState(() => _department = value),
+              ),
+              _dropdown(
+                'Academic year',
+                _year,
+                years,
+                (value) => setState(() => _year = value),
+              ),
+            ],
             if (_error != null)
               CampusFeedback(_error!, icon: Icons.error_outline),
             FilledButton(

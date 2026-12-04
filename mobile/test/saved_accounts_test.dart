@@ -136,6 +136,29 @@ void main() {
   );
 
   test(
+    'saved pictures are fetched for the matching identity, not stored',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      await session.signIn(affairs, password, rememberAccount: true);
+      api.sessions['session-0-student'] = StudentProfile(
+        id: 'student',
+        email: student,
+        fullName: 'Student User',
+        universityId: 'test-id',
+        accountType: 'student',
+        picture: 'data:image/jpeg;base64,AA==',
+      );
+
+      expect(
+        await session.savedAccountPicture('student'),
+        'data:image/jpeg;base64,AA==',
+      );
+      expect(await session.savedAccountPicture('unknown'), isNull);
+      expect(store.accountVault, isNot(contains('data:image/jpeg;base64')));
+    },
+  );
+
+  test(
     'a revoked saved account prompts login and preserves current identity',
     () async {
       await session.signIn(student, password, rememberAccount: true);

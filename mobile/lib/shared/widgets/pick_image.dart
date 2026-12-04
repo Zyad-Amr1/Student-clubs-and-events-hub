@@ -55,12 +55,15 @@ class ProfileInitials extends StatelessWidget {
     final words = name
         .trim()
         .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty);
-    final initials = words
-        .take(2)
-        .map((word) => String.fromCharCode(word.runes.first))
-        .join()
-        .toUpperCase();
+        .where((word) => word.isNotEmpty)
+        .toList(growable: false);
+    final initials = words.isEmpty
+        ? '?'
+        : words
+              .take(2)
+              .map((word) => String.fromCharCode(word.runes.first))
+              .join()
+              .toUpperCase();
     return ColoredBox(
       color: CampusColors.lavender,
       child: Center(
