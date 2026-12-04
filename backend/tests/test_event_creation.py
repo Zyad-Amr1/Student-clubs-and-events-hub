@@ -180,7 +180,7 @@ def test_authorized_club_admin_creates_draft_and_public_browse_hides_it(
     assert set(body) == {
         "id", "club_id", "title", "description", "venue", "starts_at", "ends_at",
         "seat_capacity", "approval_status", "is_published", "created_at", "updated_at",
-        "cancelled_at",
+        "cancelled_at", "rejection_reason",
     }
     assert body["club_id"] == str(ids["club"])
     assert body["title"] == "Engineering Workshop"
@@ -456,7 +456,11 @@ def test_reactivated_club_cannot_submit_or_review_cancelled_events(
     assert [event["id"] for event in queue["events"]] == [fresh]
     for decision in ("approve", "reject"):
         assert draft_client.post(f"{review}/{pending}/review", headers=headers["affairs"],
-                                 json={"decision": decision}).status_code == 409
+                                 json={
+                                     "decision": decision,
+                                     **({"reason": "Archived event cannot be reviewed."}
+                                        if decision == "reject" else {}),
+                                 }).status_code == 409
     approved = draft_client.post(f"{review}/{fresh}/review", headers=headers["affairs"],
                                  json={"decision": "approve"})
     assert approved.status_code == 200 and approved.json()["is_published"] is True

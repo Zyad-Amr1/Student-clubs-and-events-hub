@@ -104,6 +104,7 @@ def review_pending_event(
     else:
         event.approval_status = EventApprovalStatus.REJECTED
         event.is_published = False
+        event.rejection_reason = decision.reason
 
     db.commit()
     db.refresh(event)

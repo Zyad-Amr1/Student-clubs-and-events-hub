@@ -83,7 +83,7 @@ def test_draft_submits_once_and_remains_unpublished(
     assert set(body) == {
         "id", "club_id", "title", "description", "venue", "starts_at",
         "ends_at", "seat_capacity", "approval_status", "is_published",
-        "created_at", "updated_at", "cancelled_at",
+        "created_at", "updated_at", "cancelled_at", "rejection_reason",
     }
     assert body["id"] == owned_draft["id"]
     assert body["club_id"] == str(ids["club"])
@@ -118,6 +118,94 @@ def test_cross_club_submission_is_indistinguishable_from_missing_event(
     assert wrong_club.status_code == nonexistent.status_code == 404
     assert wrong_club.json() == nonexistent.json()
     assert state(draft_test_engine, owned_draft["id"]).approval_status == "draft"
+
+
+def test_club_admin_can_revise_rejected_event_and_resubmit(
+    draft_client, draft_test_engine, scenario, owned_draft
+):
+    ids, headers = scenario["ids"], scenario["headers"]
+    submitted = submit(
+        draft_client, ids["club"], owned_draft["id"], headers["owner"]
+    )
+    assert submitted.status_code == 200
+    rejected = draft_client.post(
+        f"/api/v1/student-affairs/events/{owned_draft['id']}/review",
+        headers=headers["affairs"],
+        json={"decision": "reject", "reason": "Add a more specific venue."},
+    )
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["rejection_reason"] == "Add a more specific venue."
+
+    managed = draft_client.get(
+        f"/api/v1/clubs/{ids['club']}/events", headers=headers["owner"]
+    )
+    assert managed.status_code == 200
+    assert managed.json()["events"][0]["rejection_reason"] == "Add a more specific venue."
+    assert_nonpublic(draft_client, scenario, owned_draft["id"])
+
+    revised = payload()
+    revised.update(
+        title="Revised Robotics Workshop",
+        description="A detailed robotics session",
+        venue="Engineering Hall, Room 204",
+        seat_capacity=32,
+    )
+    updated = draft_client.put(
+        f"/api/v1/clubs/{ids['club']}/events/{owned_draft['id']}",
+        json=revised,
+        headers=headers["owner"],
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["approval_status"] == "draft"
+    assert updated.json()["is_published"] is False
+    assert updated.json()["rejection_reason"] is None
+    assert updated.json()["title"] == "Revised Robotics Workshop"
+    assert updated.json()["venue"] == "Engineering Hall, Room 204"
+
+    resubmitted = submit(
+        draft_client, ids["club"], owned_draft["id"], headers["owner"]
+    )
+    assert resubmitted.status_code == 200
+    assert resubmitted.json()["approval_status"] == "pending"
+    assert resubmitted.json()["rejection_reason"] is None
+    assert_nonpublic(draft_client, scenario, owned_draft["id"])
+
+
+def test_event_edit_is_club_scoped_and_pending_submissions_are_locked(
+    draft_client, draft_test_engine, scenario, owned_draft
+):
+    ids, headers = scenario["ids"], scenario["headers"]
+    revised = payload()
+    wrong_club = draft_client.put(
+        f"/api/v1/clubs/{ids['other']}/events/{owned_draft['id']}",
+        json=revised,
+        headers=headers["owner"],
+    )
+    missing = draft_client.put(
+        f"/api/v1/clubs/{ids['club']}/events/{uuid4()}",
+        json=revised,
+        headers=headers["owner"],
+    )
+    assert wrong_club.status_code == missing.status_code == 404
+    assert wrong_club.json() == missing.json()
+    not_an_admin = draft_client.put(
+        f"/api/v1/clubs/{ids['club']}/events/{owned_draft['id']}",
+        json=revised,
+        headers=headers["student"],
+    )
+    assert not_an_admin.status_code == 404
+    assert not_an_admin.json() == missing.json()
+
+    assert submit(
+        draft_client, ids["club"], owned_draft["id"], headers["owner"]
+    ).status_code == 200
+    locked = draft_client.put(
+        f"/api/v1/clubs/{ids['club']}/events/{owned_draft['id']}",
+        json=revised,
+        headers=headers["owner"],
+    )
+    assert locked.status_code == 409
+    assert state(draft_test_engine, owned_draft["id"]).approval_status == "pending"
 
 
 

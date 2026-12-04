@@ -200,3 +200,60 @@ def submit_draft_event(
     db.commit()
     db.refresh(event)
     return event
+
+
+@router.put(
+    "/{club_id}/events/{event_id}",
+    response_model=DraftEventResponse,
+    summary="Revise an unpublished draft or rejected club event",
+    responses={
+        401: {"description": "Missing or invalid bearer session"},
+        403: {"description": "Student account required"},
+        404: {"description": "Club or event not found or access denied"},
+        409: {"description": "Event is no longer editable"},
+        422: {"description": "Invalid event data"},
+    },
+)
+def revise_event(
+    club_id: Annotated[UUID, Path(description="Club UUID")],
+    event_id: Annotated[UUID, Path(description="Event UUID")],
+    payload: DraftEventCreate,
+    identity: Annotated[AuthenticatedIdentity, Depends(current_identity)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Event:
+    """Save corrections as a draft; Club Admin must explicitly resubmit for review."""
+    if identity.user.account_type != AccountType.STUDENT:
+        raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+    club = db.scalar(
+        _managed_active_club(club_id, identity.user.id).with_for_update(
+            of=(Club, ClubAdministrator)
+        )
+    )
+    if club is None:
+        raise HTTPException(status_code=404, detail="Club or event not found")
+    event = db.scalar(
+        select(Event)
+        .where(Event.club_id == club_id, Event.id == event_id)
+        .with_for_update()
+    )
+    if event is None:
+        raise HTTPException(status_code=404, detail="Club or event not found")
+    if event.cancelled_at is not None or event.is_published or event.approval_status not in {
+        EventApprovalStatus.DRAFT,
+        EventApprovalStatus.REJECTED,
+    }:
+        raise HTTPException(status_code=409, detail="Event is no longer editable")
+
+    event.title = payload.title
+    event.description = payload.description
+    event.venue = payload.venue
+    event.starts_at = payload.starts_at
+    event.ends_at = payload.ends_at
+    event.seat_capacity = payload.seat_capacity
+    event.approval_status = EventApprovalStatus.DRAFT
+    event.is_published = False
+    event.rejection_reason = None
+    db.commit()
+    db.refresh(event)
+    return event

@@ -62,16 +62,33 @@ class DraftEventResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None = None
+    rejection_reason: str | None = None
 
 
 from typing import Literal
 
 
 class EventReviewDecision(BaseModel):
-    """Student Affairs supplies a decision only, never publication state."""
+    """Student Affairs supplies a decision and, for rejection, a visible reason."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     decision: Literal["approve", "reject"]
+    reason: str | None = Field(default=None, min_length=1, max_length=1000)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def validate_reason_text(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        return validate_text(value, "Rejection reason")
+
+    @model_validator(mode="after")
+    def require_reason_for_rejection(self):
+        if self.decision == "reject" and not self.reason:
+            raise ValueError("Enter a rejection reason the Club Admin can act on.")
+        if self.decision == "approve" and self.reason is not None:
+            raise ValueError("A rejection reason is only valid for a rejection.")
+        return self
 
 
 class PendingEventPage(BaseModel):

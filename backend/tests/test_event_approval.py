@@ -43,9 +43,12 @@ def pending_event(draft_client, draft_test_engine, scenario):
 
 
 def decide(client, event_id, headers, decision):
+    body = {"decision": decision}
+    if decision == "reject":
+        body["reason"] = "Please clarify the event details."
     return client.post(
         f"/api/v1/student-affairs/events/{event_id}/review",
-        headers=headers, json={"decision": decision},
+        headers=headers, json=body,
     )
 
 
@@ -96,13 +99,37 @@ def test_rejection_keeps_event_unpublished_and_hidden(
     assert result.status_code == 200, result.text
     assert result.json()["approval_status"] == "rejected"
     assert result.json()["is_published"] is False
+    assert result.json()["rejection_reason"] == "Please clarify the event details."
     row = persisted(draft_test_engine, pending_event)
     assert (row.approval_status, row.is_published) == ("rejected", False)
+    managed = draft_client.get(
+        f"/api/v1/clubs/{ids['club']}/events", headers=headers["owner"]
+    )
+    assert managed.status_code == 200
+    rejected = next(item for item in managed.json()["events"] if item["id"] == pending_event)
+    assert rejected["rejection_reason"] == "Please clarify the event details."
     public = details(draft_client, ids, headers["student"])
     assert public.status_code == 200
     assert pending_event not in public.text
     assert public.json()["events"] == []
+    assert "rejection_reason" not in public.text
     assert queue(draft_client, headers["affairs"]).json()["total"] == 0
+
+
+@pytest.mark.parametrize("reason", [None, "   ", "Contains\x00invalid text"])
+def test_rejection_requires_a_safe_reason_and_leaves_submission_pending(
+    draft_client, draft_test_engine, scenario, pending_event, reason
+):
+    body = {"decision": "reject"}
+    if reason is not None:
+        body["reason"] = reason
+    response = draft_client.post(
+        f"/api/v1/student-affairs/events/{pending_event}/review",
+        headers=scenario["headers"]["affairs"],
+        json=body,
+    )
+    assert response.status_code == 422
+    assert persisted(draft_test_engine, pending_event).approval_status == "pending"
 
 
 @pytest.mark.parametrize("role", ["owner", "student"])
@@ -195,7 +222,7 @@ def test_expired_pending_event_cannot_be_published(
 @pytest.mark.parametrize("bad", [
     {"decision": "approved"}, {"decision": "draft"},
     {"decision": "approve", "is_published": True},
-    {}, [],
+    {"decision": "reject"}, {}, [],
 ])
 def test_review_input_must_only_contain_supported_decision(
     draft_client, draft_test_engine, scenario, pending_event, bad
