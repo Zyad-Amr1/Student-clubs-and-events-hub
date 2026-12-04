@@ -122,7 +122,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('header-open-profile')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
-      final profileLogout = find.byKey(const ValueKey('profile-logout'));
+      await tester.tap(find.byTooltip('My Account'));
+      await tester.pumpAndSettle();
+      final profileLogout = find.byKey(const ValueKey('role-logout'));
       await tester.scrollUntilVisible(profileLogout, 160);
       await tester.pumpAndSettle();
       expect(profileLogout.hitTestable(), findsOneWidget);

@@ -1,3 +1,5 @@
+import 'package:campusconnect/shared/widgets/pick_image.dart';
+import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
@@ -18,6 +20,8 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
   List<JsonObject> _clubs = [];
   List<JsonObject> _notices = [];
   bool _loading = true;
+  String _query = '';
+  String _filter = 'All';
   String? _error;
 
   @override
@@ -34,6 +38,7 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -72,11 +77,14 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
       final dayRows = (preview['interview_days'] as List).cast<JsonObject>();
       final studentNames = (preview['affected_students'] as List)
           .cast<String>();
+      final reasonForm = GlobalKey<FormState>();
       final accepted = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text('Archive ${club['name']}?'),
-          content: SingleChildScrollView(
+          scrollable: true,
+          content: Form(
+            key: reasonForm,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,8 +108,12 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
                   Text('Affected students: ${studentNames.join(', ')}'),
                 ],
                 const SizedBox(height: 12),
-                TextField(
+                TextFormField(
+                  validator: (value) =>
+                      validateInputText(value, 'a reason', multiline: true),
+                  maxLines: 3,
                   controller: _archiveReason,
+                  inputFormatters: humanTextFormatters,
                   maxLength: 1000,
                   decoration: const InputDecoration(
                     labelText: 'Reason students will see',
@@ -116,7 +128,11 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
               child: const Text('Back'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
+              onPressed: () {
+                if (reasonForm.currentState!.validate()) {
+                  Navigator.pop(dialogContext, true);
+                }
+              },
               child: const Text('Confirm archive'),
             ),
           ],
@@ -148,6 +164,7 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: Text('Reactivate ${club['name']}?'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -158,6 +175,7 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _reactivationReason,
+              inputFormatters: humanTextFormatters,
               maxLength: 1000,
               decoration: const InputDecoration(
                 labelText: 'Optional reactivation reason',
@@ -255,7 +273,7 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: Text(
-        widget.studentNotices ? 'Club notifications' : 'Club lifecycle',
+        widget.studentNotices ? 'Club notifications' : 'Manage Clubs',
       ),
     ),
     body: SafeArea(
@@ -302,54 +320,119 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
                           ),
                       ],
                     )
-            : _clubs.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: const [
-                  CampusFeedback(
-                    'No approved clubs.',
-                    icon: Icons.groups_outlined,
-                  ),
-                ],
-              )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  for (final club in _clubs)
-                    Card(
-                      child: ListTile(
-                        title: Text(club['name'] as String),
-                        subtitle: Text(
-                          club['is_active'] == true
-                              ? 'Active'
-                              : 'Archived: ${club['archive_reason'] ?? 'No reason recorded'}',
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: 'Lifecycle history',
-                              onPressed: () => _history(club),
-                              icon: const Icon(Icons.history),
-                            ),
-                            if (club['is_active'] == true)
-                              TextButton(
-                                onPressed: () => _archive(club),
-                                child: const Text('Archive'),
-                              )
-                            else
-                              TextButton(
-                                onPressed: () => _reactivate(club),
-                                child: const Text('Reactivate'),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
+            : _manageClubs(),
+      ),
+    ),
+  );
+
+  Widget _manageClubs() {
+    final active = _clubs.where((club) => club['is_active'] == true).length;
+    final visible = _clubs.where((club) {
+      final isActive = club['is_active'] == true;
+      return (_filter == 'All' || (_filter == 'Active') == isActive) &&
+          (club['name'] as String).toLowerCase().contains(_query);
+    }).toList();
+    return ListView(
+      padding: CampusSpacing.pagePadding,
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        Text(
+          '$active active · ${_clubs.length - active} archived',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: CampusSpacing.field),
+        TextField(
+          inputFormatters: humanTextFormatters,
+          onChanged: (value) =>
+              setState(() => _query = value.trim().toLowerCase()),
+          decoration: const InputDecoration(
+            labelText: 'Search club names',
+            prefixIcon: Icon(Icons.search),
+          ),
+        ),
+        const SizedBox(height: CampusSpacing.field),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final label in const ['All', 'Active', 'Archived'])
+              ChoiceChip(
+                label: Text(label),
+                selected: _filter == label,
+                onSelected: (_) => setState(() => _filter = label),
+              ),
+          ],
+        ),
+        const SizedBox(height: CampusSpacing.field),
+        if (visible.isEmpty)
+          const CampusFeedback('No clubs match your search.'),
+        for (final club in visible)
+          Card(
+            child: ListTile(
+              leading: UploadedImage(club['logo_url'] as String?, size: 44),
+              title: Text(club['name'] as String),
+              subtitle: Text(
+                [
+                  if (club['category'] case final String category) category,
+                  club['is_active'] == true ? 'Active' : 'Archived',
+                ].join(' · '),
+              ),
+              onTap: () => _details(club),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Manage ${club['name']}',
+                onSelected: (action) async {
+                  switch (action) {
+                    case 'View details':
+                      await _details(club);
+                    case 'Activity history':
+                      await _history(club);
+                    case 'Archive club':
+                      await _archive(club);
+                    case 'Reactivate club':
+                      await _reactivate(club);
+                  }
+                },
+                itemBuilder: (_) => [
+                  for (final action in [
+                    'View details',
+                    'Activity history',
+                    club['is_active'] == true
+                        ? 'Archive club'
+                        : 'Reactivate club',
+                  ])
+                    PopupMenuItem(value: action, child: Text(action)),
                 ],
               ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _details(JsonObject club) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(club['name'] as String),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          UploadedImage(club['logo_url'] as String?, size: 56),
+          if (club['category'] case final String category) Text(category),
+          CampusStatus(club['is_active'] == true ? 'Active' : 'Archived'),
+          if (club['description'] case final String description)
+            Text(description),
+          Text('Club Head: ${club['administrator_name'] ?? 'Vacant'}'),
+          if (club['archive_reason'] case final String reason) Text(reason),
+        ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
     ),
   );
 }

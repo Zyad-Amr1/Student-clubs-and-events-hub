@@ -8,15 +8,18 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedIdentity, require_roles
 from app.auth.tokens import utcnow
 from app.database import get_db
+from app.events.review_router import PENDING_EVENT_FILTERS
 from app.models.club import Club, ClubApprovalStatus
 from app.models.club_administrator import ClubAdministrator
+from app.models.club_head_request import ClubHeadRequest
 from app.models.club_lifecycle import ClubLifecycleAudit, ClubLifecycleNotice
+from app.models.club_request import ClubRequest
 from app.models.event import Event
 from app.models.event_reservation import EventReservation
 from app.models.interview import InterviewCancellation, InterviewDay, InterviewNotice, InterviewSelection
@@ -105,9 +108,23 @@ def clubs_for_lifecycle(identity: Affairs, db: DB):
         Club.approval_status == ClubApprovalStatus.APPROVED,
     ).order_by(Club.name, Club.id)).all()
     return {"clubs": [{"id": club.id, "name": club.name, "is_active": club.is_active,
+                        "description": club.description, "category": club.category, "logo_url": club.logo_url,
                         "archived_at": club.archived_at, "archive_reason": club.archive_reason,
                         "administrator_id": admin_id, "administrator_name": admin_name}
                        for club, admin_id, admin_name in rows]}
+
+@router.get("/student-affairs/summary")
+def affairs_summary(identity: Affairs, db: DB) -> dict[str, int]:
+    counts = db.execute(select(
+        select(func.count()).select_from(Club).where(
+            Club.is_active.is_(True), Club.approval_status == ClubApprovalStatus.APPROVED,
+        ).scalar_subquery(),
+        select(func.count()).select_from(Event).join(Club, Event.club_id == Club.id)
+        .where(*PENDING_EVENT_FILTERS).scalar_subquery(),
+        select(func.count()).select_from(ClubRequest).where(ClubRequest.status == "pending").scalar_subquery(),
+        select(func.count()).select_from(ClubHeadRequest).where(ClubHeadRequest.status == "pending").scalar_subquery(),
+    )).one()
+    return dict(zip(("active_clubs", "pending_events", "club_requests", "head_requests"), counts, strict=True))
 
 
 @router.post("/student-affairs/clubs/{club_id}/archive-preview")

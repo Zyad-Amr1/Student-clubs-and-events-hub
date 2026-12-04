@@ -25,6 +25,13 @@ router = APIRouter(
     dependencies=[Depends(require_roles(AccountType.STUDENT_AFFAIRS))],
 )
 
+PENDING_EVENT_FILTERS = (
+    Event.approval_status == EventApprovalStatus.PENDING,
+    Event.is_published.is_(False),
+    Event.cancelled_at.is_(None),
+    Club.is_active.is_(True),
+    Club.approval_status == ClubApprovalStatus.APPROVED,
+)
 
 @router.get(
     "/pending",
@@ -36,13 +43,7 @@ def pending_event_queue(
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> PendingEventPage:
-    filters = (
-        Event.approval_status == EventApprovalStatus.PENDING,
-        Event.is_published.is_(False),
-        Event.cancelled_at.is_(None),
-        Club.is_active.is_(True),
-        Club.approval_status == ClubApprovalStatus.APPROVED,
-    )
+    filters = PENDING_EVENT_FILTERS
     total = db.scalar(
         select(func.count()).select_from(Event)
         .join(Club, Event.club_id == Club.id).where(*filters)

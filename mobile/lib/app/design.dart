@@ -1,5 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+abstract final class CampusSpacing {
+  static const field = 16.0;
+  static const section = 24.0;
+  static const cardRadius = 16.0;
+  static const pagePadding = EdgeInsets.fromLTRB(20, 16, 20, 24);
+}
+
 abstract final class CampusColors {
   static const purple = Color(0xFF6926B6);
   static const purpleDark = Color(0xFF3B126F);

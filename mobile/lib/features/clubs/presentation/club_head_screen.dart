@@ -1,3 +1,4 @@
+import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
@@ -137,9 +138,11 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
+          scrollable: true,
           title: Text(reject ? 'Confirm rejection' : 'Confirm approval'),
           content: reject
               ? TextField(
+                  inputFormatters: humanTextFormatters,
                   maxLength: 1000,
                   onChanged: (value) => update(() => reason = value.trim()),
                   decoration: const InputDecoration(

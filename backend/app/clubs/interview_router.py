@@ -56,12 +56,14 @@ class DayView(BaseModel):
     duration_minutes: int
     periods: list[Period]
     cancelled: bool
+    display_starts_at: datetime
 
 
 class StudentDay(BaseModel):
     id: UUID
     day: date
     seats_available: int
+    display_starts_at: datetime
 
 
 class PickDay(BaseModel):
@@ -143,11 +145,15 @@ def _active_count(db: DB, day_id: UUID, *, published_only=False) -> int:
 def _admin_view(day: Day, count: int) -> DayView:
     return DayView(id=day.id, day=day.day, capacity=day.capacity, selected=count,
                    duration_minutes=day.duration_minutes, periods=day.periods,
-                   cancelled=day.cancelled_at is not None)
+                   cancelled=day.cancelled_at is not None, display_starts_at=_display_start(day))
 
 
 def _at(day: date, minute: int) -> datetime:
     return datetime.combine(day, time.min, timezone.utc) + timedelta(minutes=minute)
+
+
+def _display_start(day: Day) -> datetime:
+    return _at(day.day, min((period["start_minute"] for period in day.periods), default=720))
 
 
 def _notify(db: DB, application_id: UUID, kind: str, event_id: UUID, message: str):
@@ -264,6 +270,7 @@ def _student_booking(selection: Selection, day: Day, reason: str | None, now: da
         return None
     return {
         "day_id": day.id, "day": day.day,
+        "display_starts_at": _display_start(day),
         "status": status, "cancellation_reason": reason,
         "starts_at": selection.starts_at, "ends_at": selection.ends_at,
     }
@@ -297,7 +304,7 @@ def student_interview(application_id: UUID, identity: Student, db: DB):
         Day.club_id == application.club_id, Day.day >= now.date(), Day.cancelled_at.is_(None),
     ).order_by(Day.day)).all()
     return {
-        "days": [StudentDay(id=day.id, day=day.day,
+        "days": [StudentDay(id=day.id, day=day.day, display_starts_at=_display_start(day),
                             seats_available=day.capacity - _active_count(db, day.id)) for day in days],
         "booking": _student_booking(*latest, now) if latest else None,
     }

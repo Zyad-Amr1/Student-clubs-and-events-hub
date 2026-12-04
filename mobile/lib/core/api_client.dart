@@ -798,6 +798,9 @@ class CampusApi {
     await _request('PUT', _managedClubPath(id), token: token, body: data);
   }
 
+  Future<JsonObject> affairsSummary(String token) =>
+      _request('GET', '/api/v1/student-affairs/summary', token: token);
+
   Future<JsonObject> lifecycleClubs(String token) =>
       _request('GET', '/api/v1/student-affairs/clubs', token: token);
 

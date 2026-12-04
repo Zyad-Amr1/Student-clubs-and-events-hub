@@ -24,7 +24,9 @@ class SavedAccountsButton extends StatelessWidget {
 }
 
 class SavedAccountsScreen extends StatefulWidget {
-  const SavedAccountsScreen({super.key});
+  const SavedAccountsScreen({this.switchOnly = false, super.key});
+
+  final bool switchOnly;
 
   @override
   State<SavedAccountsScreen> createState() => _SavedAccountsScreenState();
@@ -99,7 +101,9 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
     final session = StudentSessionScope.of(context);
     final accounts = session.savedAccounts;
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved accounts')),
+      appBar: AppBar(
+        title: Text(widget.switchOnly ? 'Switch account' : 'Saved accounts'),
+      ),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -133,11 +137,15 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
                     ),
                     isThreeLine: true,
                     onTap: session.busy ? null : () => _select(account),
-                    trailing: IconButton(
-                      tooltip: 'Remove saved account',
-                      onPressed: session.busy ? null : () => _remove(account),
-                      icon: const Icon(Icons.person_remove_outlined),
-                    ),
+                    trailing: widget.switchOnly
+                        ? null
+                        : IconButton(
+                            tooltip: 'Remove saved account',
+                            onPressed: session.busy
+                                ? null
+                                : () => _remove(account),
+                            icon: const Icon(Icons.person_remove_outlined),
+                          ),
                   ),
                 const SizedBox(height: 16),
                 FilledButton.icon(

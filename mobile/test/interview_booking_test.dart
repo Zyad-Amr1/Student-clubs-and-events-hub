@@ -10,6 +10,79 @@ import 'package:material_ui/material_ui.dart';
 import 'api_client_test.dart';
 
 void main() {
+  testWidgets('editing a day preserves its two availability periods', (
+    tester,
+  ) async {
+    const day = '2031-02-02';
+    const path = '/api/v1/club-admin/clubs/$clubId/interview-days';
+    const periods = [
+      {'start_minute': 540, 'end_minute': 600},
+      {'start_minute': 660, 'end_minute': 720},
+    ];
+    final existing = {
+      'id': 'day-1',
+      'day': day,
+      'capacity': 8,
+      'selected': 2,
+      'duration_minutes': 20,
+      'periods': periods,
+      'cancelled': false,
+    };
+    var saved = false;
+    final transport = FakeApiTransport((request) {
+      switch ((request.method, request.uri.path)) {
+        case ('GET', '/api/v1/auth/me'):
+          return ok(profileJson);
+        case ('GET', path):
+          return ok({
+            'days': [existing],
+          });
+        case ('PUT', '$path/by-date/$day'):
+          expect(jsonDecode(request.body!), {
+            'capacity': 8,
+            'duration_minutes': 20,
+            'periods': periods,
+          });
+          saved = true;
+          return ok(existing);
+        default:
+          fail(
+            'Unexpected interview call ${request.method} ${request.uri.path}',
+          );
+      }
+    });
+    final session = StudentSession(
+      api: CampusApi(transport: transport),
+      store: MemoryTokenStore()..token = 'interview-token',
+    );
+    addTearDown(session.dispose);
+    await session.restore();
+    await tester.pumpWidget(
+      StudentSessionScope(
+        session: session,
+        child: MaterialApp(
+          home: AdminInterviewDaysScreen(
+            ManagedClub(id: clubId, name: 'Robotics Club'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit day and availability'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Start time'), findsWidgets);
+    final save = find.text('Save interview day');
+    await tester.scrollUntilVisible(
+      save,
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Scheduling capacity: 6 appointments'), findsOneWidget);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(saved, isTrue);
+  });
+
   testWidgets('student selects a day and sees a time only after publication', (
     tester,
   ) async {
@@ -67,16 +140,27 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(date));
+    final labels = MaterialLocalizations.of(
+      tester.element(find.byType(StudentInterviewScreen)),
+    );
+    final displayDate = labels.formatFullDate(DateTime.parse(date));
+    await tester.tap(find.text(displayDate));
     await tester.pumpAndSettle();
-    expect(find.text('Day selected · $date UTC'), findsOneWidget);
+    expect(find.text('Day selected · $displayDate'), findsOneWidget);
     expect(find.text('Confirmed interview'), findsNothing);
 
     published = true;
     await tester.tap(find.byTooltip('Refresh interviews'));
     await tester.pumpAndSettle();
     expect(find.text('Confirmed interview'), findsOneWidget);
-    expect(find.text('$date 09:00 UTC'), findsOneWidget);
+    expect(
+      find.textContaining(
+        labels.formatTimeOfDay(
+          TimeOfDay.fromDateTime(DateTime.parse('${date}T09:00:00Z').toLocal()),
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Withdraw day selection'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();

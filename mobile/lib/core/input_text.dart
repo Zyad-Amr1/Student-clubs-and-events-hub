@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 final _unsupportedInline = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]');
 final _unsupportedMultiline = RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]');
 
@@ -17,3 +19,8 @@ String? validateInputText(
   if (required && value.trim().isEmpty) return 'Enter $field.';
   return null;
 }
+
+/// Remove a pasted NUL while preserving other characters and cursor offsets.
+final humanTextFormatters = <TextInputFormatter>[
+  FilteringTextInputFormatter.deny(RegExp(r'\x00')),
+];

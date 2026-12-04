@@ -14,10 +14,14 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     student, other, affairs = headers["student"], headers["owner"], headers["affairs"]
     my = "/api/v1/me/club-requests"
     review = "/api/v1/student-affairs/club-requests"
+    summary = "/api/v1/student-affairs/summary"
+    assert draft_client.get(summary, headers=student).status_code == 403
+    before = draft_client.get(summary, headers=affairs).json()
     data = {"name": "  Demo   Space Society ", "description": "Astronomy", "category": "Tech"}
     assert draft_client.post(my, json=data).status_code == 401
     request = draft_client.post(my, headers=student, json=data)
     assert request.status_code == 201, request.text
+    assert draft_client.get(summary, headers=affairs).json()["club_requests"] == before["club_requests"] + 1
     request_id = request.json()["id"]
     assert request.json()["name"] == "Demo Space Society"
     own_path = f"{my}/{request_id}"
@@ -37,6 +41,8 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     assert draft_client.get(review, headers=affairs).json()["requests"][0]["id"] == request_id
     approved = draft_client.post(decision, headers=affairs, json={"decision": "approve"})
     assert approved.status_code == 200, approved.text
+    after = draft_client.get(summary, headers=affairs).json()
+    assert after == {**before, "active_clubs": before["active_clubs"] + 1}
     club_id = approved.json()["club_id"]
     details = draft_client.get(f"/api/v1/clubs/{club_id}", headers=other)
     assert details.status_code == 200

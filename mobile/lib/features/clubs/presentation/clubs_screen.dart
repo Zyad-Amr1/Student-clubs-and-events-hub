@@ -1,3 +1,5 @@
+import 'package:campusconnect/core/input_text.dart';
+
 import 'dart:async';
 
 import 'package:campusconnect/app/app.dart';
@@ -208,6 +210,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
                       children: [
                         Expanded(
                           child: TextField(
+                            inputFormatters: humanTextFormatters,
                             key: const ValueKey('club-search'),
                             controller: _searchController,
                             focusNode: _searchFocus,
@@ -256,18 +259,19 @@ class _ClubsScreenState extends State<ClubsScreen> {
                         ),
                       ],
                     ),
-                    // Keep exact category entry available for server-side filtering.
+                    // Custom categories remain searchable for older club records.
                     if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
                       const SizedBox(height: 6),
                       _buildCategoryChips(),
                     ],
                     TextField(
+                      inputFormatters: humanTextFormatters,
                       key: const ValueKey('club-category-filter'),
                       controller: _categoryController,
                       maxLength: 80,
                       onChanged: (_) => _criteriaChanged(),
                       decoration: const InputDecoration(
-                        labelText: 'Category (exact name)',
+                        labelText: 'Category',
                         prefixIcon: Icon(Icons.filter_list),
                         counterText: '',
                         isDense: true,
@@ -464,13 +468,14 @@ class _ClubsScreenState extends State<ClubsScreen> {
             ),
             const SizedBox(height: 14),
             TextField(
+              inputFormatters: humanTextFormatters,
               key: const ValueKey('club-category-filter-sheet'),
               controller: _categoryController,
               maxLength: 80,
               onChanged: (_) => _criteriaChanged(),
               autofocus: true,
               decoration: const InputDecoration(
-                labelText: 'Category (exact name)',
+                labelText: 'Category',
                 prefixIcon: Icon(Icons.filter_list),
                 counterText: '',
               ),

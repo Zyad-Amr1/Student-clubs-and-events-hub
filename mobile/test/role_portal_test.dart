@@ -94,6 +94,17 @@ class PortalTransport implements ApiTransport {
           ? const ApiReply(200, '{"account_type":"student_affairs"}')
           : const ApiReply(403, '{"detail":"Insufficient permissions"}');
     }
+    if (uri.path == '/api/v1/student-affairs/summary' && method == 'GET') {
+      return ApiReply(
+        200,
+        jsonEncode({
+          'active_clubs': clubArchived ? 0 : 1,
+          'pending_events': 3,
+          'club_requests': 2,
+          'head_requests': 0,
+        }),
+      );
+    }
     if (uri.path == '/api/v1/student-affairs/clubs' && method == 'GET') {
       return ApiReply(
         200,
@@ -324,6 +335,8 @@ void main() {
       expect(find.text('Club Admin portal'), findsOneWidget);
       expect(find.text('Verified Robotics Club'), findsOneWidget);
       expect(store.portal, 'clubAdmin');
+      await tester.tap(find.byTooltip('My Account'));
+      await tester.pumpAndSettle();
       final logout = find.byKey(const ValueKey('role-logout'));
       await tester.scrollUntilVisible(logout, 180);
       await tester.pumpAndSettle();
@@ -358,7 +371,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await tester.pumpAndSettle();
     expect(find.text('Student Affairs portal'), findsOneWidget);
-    expect(find.text('Student Affairs access verified'), findsOneWidget);
+    expect(find.text('Pending events'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('Recheck permissions'), findsNothing);
     expect(find.text('Verified Robotics Club'), findsNothing);
   });
 
@@ -385,19 +400,27 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('auth-submit')));
     await tester.pumpAndSettle();
-    final manage = find.text('Manage Club Lifecycle');
+    final manage = find.text('Manage Clubs');
     await tester.ensureVisible(manage);
     await tester.tap(manage);
     await tester.pumpAndSettle();
     expect(find.text('Verified Robotics Club'), findsOneWidget);
-    await tester.tap(find.text('Archive'));
+    await tester.tap(find.byTooltip('Manage Verified Robotics Club'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archive club'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Lab Day'), findsOneWidget);
     expect(find.textContaining('Student Example'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Campus closure');
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Campus closure',
+    );
     await tester.tap(find.text('Confirm archive'));
     await tester.pumpAndSettle();
-    expect(find.text('Archived: Campus closure'), findsOneWidget);
+    expect(find.text('Archived'), findsWidgets);
     expect(backend.clubArchived, isTrue);
   });
   test(

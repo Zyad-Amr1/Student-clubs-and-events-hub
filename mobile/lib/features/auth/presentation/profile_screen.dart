@@ -5,7 +5,6 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/features/auth/presentation/account_screens.dart';
-import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.dart';
@@ -21,7 +20,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  bool _loggingOut = false;
   bool _hasClub = false;
   bool _switching = false;
   String? _clubError;
@@ -70,23 +68,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _logout() async {
-    setState(() => _loggingOut = true);
-    String? warning;
-    try {
-      await StudentSessionScope.of(context).logout();
-    } on ApiFailure catch (error) {
-      warning = error.message;
-    }
-    if (!mounted) return;
-    Navigator.of(context)
-        .pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
-    if (warning != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(warning)));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = StudentSessionScope.of(context).profile;
@@ -115,7 +96,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         title: const Text('Profile'),
         actions: [
           IconButton(
-            tooltip: 'Account settings',
+            tooltip: 'My Account',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -299,14 +280,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                 ],
               ),
-            ),
-            const SizedBox(height: 18),
-            const SavedAccountsButton(),
-            OutlinedButton.icon(
-              key: const ValueKey('profile-logout'),
-              onPressed: _loggingOut ? null : _logout,
-              icon: const Icon(Icons.logout_rounded),
-              label: Text(_loggingOut ? 'Signing out...' : 'Sign out'),
             ),
           ],
         ),

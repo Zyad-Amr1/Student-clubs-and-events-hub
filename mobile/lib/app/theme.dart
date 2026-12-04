@@ -64,10 +64,9 @@ abstract final class CampusConnectTheme {
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
       margin: const EdgeInsets.symmetric(vertical: 4),
-      elevation: 1,
-      shadowColor: const Color(0x12391B50),
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(CampusSpacing.cardRadius),
         side: const BorderSide(color: CampusColors.line),
       ),
     ),
@@ -109,6 +108,9 @@ abstract final class CampusConnectTheme {
       selectionHandleColor: CampusColors.purple,
     ),
     inputDecorationTheme: InputDecorationTheme(
+      errorMaxLines: 10,
+      helperMaxLines: 4,
+      floatingLabelBehavior: FloatingLabelBehavior.auto,
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

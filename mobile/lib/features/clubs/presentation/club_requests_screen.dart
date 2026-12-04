@@ -1,3 +1,4 @@
+import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
@@ -346,6 +347,7 @@ class _ReviewClubRequestState extends State<_ReviewClubRequest> {
             const SizedBox(height: 16),
             TextField(
               controller: _reason,
+              inputFormatters: humanTextFormatters,
               enabled: !_busy && signedIn,
               maxLength: 1000,
               maxLines: 3,

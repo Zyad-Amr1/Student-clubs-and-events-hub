@@ -5,7 +5,6 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/features/auth/presentation/account_screens.dart';
-import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
 import 'package:campusconnect/features/clubs/presentation/club_management_form.dart';
 import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
@@ -30,40 +29,42 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
   bool _checking = false;
   String? _error;
 
-  Future<void> _refresh() async {
-    setState(() {
-      _checking = true;
-      _error = null;
-    });
-    final session = StudentSessionScope.of(context);
-    try {
-      await session.refreshPortalAccess();
-    } on ApiFailure catch (error) {
-      if (!mounted) return;
-      if (!session.signedIn) {
-        Navigator.of(context)
-            .pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
-        return;
-      }
-      setState(() => _error = error.message);
-    } finally {
-      if (mounted) setState(() => _checking = false);
+  JsonObject? _summary;
+  bool _summaryLoading = false;
+  String? _summaryError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.portal == PortalRole.studentAffairs) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshSummary();
+      });
     }
   }
 
-  Future<void> _logout() async {
-    String? warning;
-    try {
-      await StudentSessionScope.of(context).logout();
-    } on ApiFailure catch (error) {
-      warning = error.message;
+  Future<void> _refreshSummary() async {
+    final session = StudentSessionScope.of(context);
+    if (_summaryLoading ||
+        session.portal != PortalRole.studentAffairs ||
+        !session.signedIn) {
+      return;
     }
-    if (!mounted) return;
-    Navigator.of(context)
-        .pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
-    if (warning != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(warning)));
+    setState(() {
+      _summaryLoading = true;
+      _summaryError = null;
+    });
+    try {
+      final summary = await session.authenticated(session.api.affairsSummary);
+      if (mounted) setState(() => _summary = summary);
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _summaryError = error.message);
+    } on Object {
+      if (mounted) {
+        setState(() => _summaryError = 'Could not load the dashboard.');
+      }
+    } finally {
+      if (mounted) setState(() => _summaryLoading = false);
     }
   }
 
@@ -88,21 +89,29 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
 
     final admin = widget.portal == PortalRole.clubAdmin;
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.portal.label} portal')),
+      appBar: AppBar(
+        title: Text('${widget.portal.label} portal'),
+        actions: [
+          IconButton(
+            tooltip: 'My Account',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AccountSettingsScreen(),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: CampusSpacing.pagePadding,
           children: [
-            CampusHeader(
-              session.profile?.fullName ?? '',
-              admin
-                  ? 'Manage your assigned clubs and their events.'
-                  : 'Student Affairs access verified',
-              icon: admin
-                  ? Icons.groups_outlined
-                  : Icons.verified_user_outlined,
+            Text(
+              session.profile!.fullName,
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: CampusSpacing.field),
             if (admin) ...[
               OutlinedButton.icon(
                 onPressed: _checking
@@ -171,6 +180,16 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                           Icons.event_note_outlined,
                           (_) => ManageClubEventsScreen(club: club),
                         ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Members and interviews',
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                          ),
+                        ),
                         _PortalAction(
                           'Membership Applications',
                           Icons.assignment_outlined,
@@ -180,6 +199,16 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                           'Manage Interviews',
                           Icons.event_available_outlined,
                           (_) => AdminInterviewDaysScreen(club),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Club information',
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                          ),
                         ),
                         _PortalAction(
                           'Edit Club Profile',
@@ -196,30 +225,85 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                   ),
                 ),
             ] else ...[
+              if (_summaryLoading) const LinearProgressIndicator(),
+              if (_summaryError case final error?)
+                CampusFeedback(
+                  error,
+                  icon: Icons.error_outline,
+                  retry: _refreshSummary,
+                ),
+              if (_summary case final summary?)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(CampusSpacing.field),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return Wrap(
+                          spacing: CampusSpacing.field,
+                          runSpacing: CampusSpacing.field,
+                          children: [
+                            for (final item in const {
+                              'active_clubs': 'Active clubs',
+                              'pending_events': 'Pending events',
+                              'club_requests': 'Club requests',
+                              'head_requests': 'Club Head requests',
+                            }.entries)
+                              SizedBox(
+                                width:
+                                    (constraints.maxWidth -
+                                        CampusSpacing.field) /
+                                    2,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${summary[item.key]}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge,
+                                    ),
+                                    Text(item.value),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
               const CampusSectionHeader(title: 'Review and manage'),
               Card(
                 child: Column(
                   children: [
                     _PortalAction(
-                      'Review pending events',
+                      'Event Approvals',
                       Icons.fact_check_outlined,
                       (_) => const ReviewEventsScreen(),
+                      description: 'Review events submitted for publication',
+                      onReturn: _refreshSummary,
                       key: const ValueKey('open-pending-review'),
                     ),
                     _PortalAction(
-                      'Review Club Requests',
+                      'Club Requests',
                       Icons.assignment_outlined,
                       (_) => const ClubRequestsScreen(review: true),
+                      description: 'Review proposals for new clubs',
+                      onReturn: _refreshSummary,
                     ),
                     _PortalAction(
-                      'Review Club Head Requests',
+                      'Club Head Requests',
                       Icons.badge_outlined,
                       (_) => const ClubHeadScreen(review: true),
+                      description: 'Review applications to lead a club',
+                      onReturn: _refreshSummary,
                     ),
                     _PortalAction(
-                      'Manage Club Lifecycle',
+                      'Manage Clubs',
                       Icons.groups_outlined,
                       (_) => const ClubLifecycleScreen(),
+                      description: 'Browse active and archived clubs',
+                      onReturn: _refreshSummary,
                     ),
                   ],
                 ),
@@ -229,29 +313,6 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
               const SizedBox(height: 10),
               CampusFeedback(_error!, icon: Icons.error_outline),
             ],
-            const SizedBox(height: 18),
-            OutlinedButton.icon(
-              key: const ValueKey('refresh-portal-access'),
-              onPressed: _checking ? null : _refresh,
-              icon: const Icon(Icons.refresh),
-              label: Text(_checking ? 'Checking...' : 'Recheck permissions'),
-            ),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AccountSettingsScreen(),
-                ),
-              ),
-              child: const Text('Account Settings'),
-            ),
-            const SavedAccountsButton(),
-            FilledButton.icon(
-              key: const ValueKey('role-logout'),
-              onPressed: _checking ? null : _logout,
-              icon: const Icon(Icons.logout),
-              label: const Text('Sign out'),
-            ),
           ],
         ),
       ),
@@ -260,19 +321,31 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
 }
 
 class _PortalAction extends StatelessWidget {
-  const _PortalAction(this.label, this.icon, this.destination, {super.key});
+  const _PortalAction(
+    this.label,
+    this.icon,
+    this.destination, {
+    this.description,
+    this.onReturn,
+    super.key,
+  });
 
   final String label;
   final IconData icon;
   final WidgetBuilder destination;
+  final String? description;
+  final VoidCallback? onReturn;
 
   @override
   Widget build(BuildContext context) => ListTile(
     leading: CampusIconTile(icon),
     title: Text(label),
+    subtitle: description == null ? null : Text(description!),
     trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: () =>
-        Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: destination)),
+    onTap: () async {
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: destination));
+      if (context.mounted) onReturn?.call();
+    },
   );
 }

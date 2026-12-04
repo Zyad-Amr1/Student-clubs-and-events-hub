@@ -1,8 +1,10 @@
+import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/input_text.dart';
+import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -192,6 +194,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             const CampusSectionHeader(title: 'Personal information'),
             TextField(
               controller: _name,
+              inputFormatters: humanTextFormatters,
               maxLength: 120,
               enabled: !_busy,
               decoration: const InputDecoration(labelText: 'Full name'),
@@ -236,14 +239,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   );
 }
 
-class AccountSettingsScreen extends StatefulWidget {
-  const AccountSettingsScreen({super.key});
+class ChangePasswordScreen extends StatefulWidget {
+  const ChangePasswordScreen({super.key});
 
   @override
-  State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
+  State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
 
-class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
+class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _current = TextEditingController();
   final _new = TextEditingController();
   final _confirm = TextEditingController();
@@ -292,6 +295,64 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
     }
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final signedIn = StudentSessionScope.of(context).signedIn;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Change password')),
+      body: SafeArea(
+        child: ListView(
+          padding: CampusSpacing.pagePadding,
+          children: [
+            if (!signedIn)
+              const Text('Sign in again to change your password.')
+            else ...[
+              const CampusSectionHeader(title: 'Password'),
+              for (final entry in {
+                'Current password': _current,
+                'New password': _new,
+                'Confirm new password': _confirm,
+              }.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: CampusSpacing.field),
+                  child: TextField(
+                    controller: entry.value,
+                    enabled: !_busy,
+                    obscureText: true,
+                    maxLength: 128,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: entry.key,
+                      counterText: '',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                    ),
+                  ),
+                ),
+              if (_message != null) CampusFeedback(_message!),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _busy ? null : _change,
+                child: const Text('Change password'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AccountSettingsScreen extends StatefulWidget {
+  const AccountSettingsScreen({super.key});
+
+  @override
+  State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
+}
+
+class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
+  bool _busy = false;
+
   Future<void> _logout() async {
     setState(() => _busy = true);
     String? warning;
@@ -310,50 +371,55 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final signedIn = StudentSessionScope.of(context).signedIn;
+    final session = StudentSessionScope.of(context);
+    final user = session.profile;
+    void open(Widget screen) =>
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => screen));
     return Scaffold(
-      appBar: AppBar(title: const Text('Account Settings')),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          if (!signedIn)
-            const Text('Sign in again to change your password.')
-          else ...[
-            const CampusSectionHeader(title: 'Password'),
-            for (final entry in {
-              'Current password': _current,
-              'New password': _new,
-              'Confirm new password': _confirm,
-            }.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: TextField(
-                  controller: entry.value,
-                  enabled: !_busy,
-                  obscureText: true,
-                  maxLength: 128,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: entry.key,
-                    counterText: '',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  ),
+      appBar: AppBar(title: const Text('My Account')),
+      body: SafeArea(
+        child: ListView(
+          padding: CampusSpacing.pagePadding,
+          children: [
+            if (user != null) ...[
+              Card(
+                child: ListTile(
+                  leading: UploadedImage(user.picture, size: 48),
+                  title: Text(user.fullName),
+                  subtitle: Text('${user.email}\n${session.portal.label}'),
                 ),
               ),
-            if (_message != null) CampusFeedback(_message!),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy ? null : _change,
-              child: const Text('Change password'),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: _busy ? null : _logout,
-              child: const Text('Sign out'),
-            ),
+              const SizedBox(height: CampusSpacing.section),
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Change password'),
+                onTap: () => open(const ChangePasswordScreen()),
+              ),
+              if (session.supportsSavedAccounts) ...[
+                ListTile(
+                  leading: const Icon(Icons.switch_account_outlined),
+                  title: const Text('Switch account'),
+                  onTap: () =>
+                      open(const SavedAccountsScreen(switchOnly: true)),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.manage_accounts_outlined),
+                  title: const Text('Manage saved accounts'),
+                  onTap: () => open(const SavedAccountsScreen()),
+                ),
+              ],
+              const SizedBox(height: CampusSpacing.section),
+              OutlinedButton.icon(
+                key: const ValueKey('role-logout'),
+                onPressed: _busy || session.busy ? null : _logout,
+                icon: const Icon(Icons.logout),
+                label: Text(_busy ? 'Signing out...' : 'Sign out'),
+              ),
+            ] else
+              const CampusFeedback('Sign in again to manage your account.'),
           ],
-        ],
+        ),
       ),
     );
   }

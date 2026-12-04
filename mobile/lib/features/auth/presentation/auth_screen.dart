@@ -117,12 +117,13 @@ class _AuthScreenState extends State<AuthScreen> {
                       'Your session expired or was revoked. Enter your password to continue.',
                       icon: Icons.lock_outline,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: CampusSpacing.field),
                   ],
                   if (_register) ...[
                     TextFormField(
                       key: const ValueKey('register-name'),
                       controller: _name,
+                      inputFormatters: humanTextFormatters,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
                         labelText: 'Full name',
@@ -136,7 +137,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             : null;
                       },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: CampusSpacing.field),
                   ],
                   TextFormField(
                     key: const ValueKey('auth-email'),
@@ -158,7 +159,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           : null;
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: CampusSpacing.field),
                   if (_register) ...[
                     TextFormField(
                       key: const ValueKey('register-university-id'),
@@ -170,7 +171,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       validator: (value) =>
                           validateInputText(value, 'university ID'),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: CampusSpacing.field),
                   ],
                   TextFormField(
                     key: const ValueKey('auth-password'),
@@ -195,7 +196,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     },
                   ),
                   if (_register) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: CampusSpacing.field),
                     TextFormField(
                       key: const ValueKey('register-confirm-password'),
                       controller: _confirmation,

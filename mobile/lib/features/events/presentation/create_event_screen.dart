@@ -143,10 +143,12 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                 Form(
                   key: _formKey,
                   child: Column(
+                    spacing: CampusSpacing.field,
                     children: [
                       TextFormField(
                         key: const ValueKey('draft-title'),
                         controller: _title,
+                        inputFormatters: humanTextFormatters,
                         validator: (text) =>
                             validateInputText(text, 'Event title'),
                         maxLength: 160,
@@ -157,6 +159,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       TextFormField(
                         key: const ValueKey('draft-description'),
                         controller: _description,
+                        inputFormatters: humanTextFormatters,
                         validator: (text) => validateInputText(
                           text,
                           'Description',
@@ -171,6 +174,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       TextFormField(
                         key: const ValueKey('draft-venue'),
                         controller: _venue,
+                        inputFormatters: humanTextFormatters,
                         validator: (text) => validateInputText(text, 'Venue'),
                         maxLength: 200,
                         decoration: const InputDecoration(labelText: 'Venue'),

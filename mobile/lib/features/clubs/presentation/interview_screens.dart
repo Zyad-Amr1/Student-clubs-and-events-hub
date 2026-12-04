@@ -1,3 +1,4 @@
+import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
@@ -15,16 +16,25 @@ String _statusLabel(Object? status) => switch (status) {
   _ => 'Unscheduled',
 };
 
-String _utcTime(String raw) {
-  final utc = DateTime.parse(raw).toUtc();
-  return '${_dateKey(utc)} ${_clock(utc.hour * 60 + utc.minute)} UTC';
+String _localTime(BuildContext context, String raw) {
+  final local = DateTime.parse(raw).toLocal();
+  final labels = MaterialLocalizations.of(context);
+  return '${labels.formatMediumDate(local)} · ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+}
+
+DateTime _dayInstant(String day, int minute) =>
+    DateTime.parse('${day}T00:00:00Z').add(Duration(minutes: minute));
+
+String _displayDay(BuildContext context, JsonObject day) {
+  final anchor = day['display_starts_at'] as String?;
+  final date = anchor == null
+      ? DateTime.parse(day['day'] as String)
+      : DateTime.parse(anchor).toLocal();
+  return MaterialLocalizations.of(context).formatFullDate(date);
 }
 
 String _dateKey(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-String _clock(int minutes) =>
-    '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
 
 class _InterviewPage extends StatefulWidget {
   const _InterviewPage({
@@ -156,14 +166,14 @@ class StudentInterviewScreen extends StatelessWidget {
       return [
         if (hasAppointment) ...[
           Text('${_statusLabel(status)} interview'),
-          Text(_utcTime(booking!['starts_at'] as String)),
-          Text('Ends ${_utcTime(booking['ends_at'] as String)}'),
+          Text(_localTime(context, booking!['starts_at'] as String)),
+          Text('Ends ${_localTime(context, booking['ends_at'] as String)}'),
         ] else ...[
           if (status == 'cancelled') ...[
             const Text('Interview cancelled.'),
-            if (booking?['day'] case final String day) Text('Day: $day UTC'),
+            if (booking?['day'] is String) Text(_displayDay(context, booking!)),
             if (booking?['starts_at'] case final String startsAt)
-              Text('Scheduled: ${_utcTime(startsAt)}'),
+              Text('Scheduled: ${_localTime(context, startsAt)}'),
             if (booking?['cancellation_reason'] case final String reason)
               Text(reason),
           ],
@@ -172,7 +182,7 @@ class StudentInterviewScreen extends StatelessWidget {
               'Your interview day expired without an appointment. Choose another day.',
             ),
           if (waiting && booking != null) ...[
-            Text('Day selected · ${booking['day']} UTC'),
+            Text('Day selected · ${_displayDay(context, booking)}'),
             const Text('Appointment status · Unscheduled'),
             const Text(
               'Your appointment time will appear after the club publishes it.',
@@ -189,14 +199,14 @@ class StudentInterviewScreen extends StatelessWidget {
           ],
           if (days.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text('Choose an interview day (UTC)'),
+            const Text('Choose an interview day'),
           ],
           if (days.isEmpty ||
               (!waiting && days.every((day) => day['seats_available'] == 0)))
             const Text('No Available Days'),
           for (final day in days)
             ListTile(
-              title: Text(day['day'] as String),
+              title: Text(_displayDay(context, day)),
               subtitle: Text(
                 day['seats_available'] == 0
                     ? 'Full'
@@ -258,7 +268,7 @@ class AdminInterviewDaysScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${day['day']} UTC'),
+                  Text(_displayDay(context, day)),
                   if (day['cancelled'] == true) const Text('Cancelled'),
                   Text(
                     '${day['selected']} of ${day['capacity']} places selected',
@@ -311,151 +321,267 @@ class _DayForm extends StatefulWidget {
 }
 
 class _DayFormState extends State<_DayForm> {
-  late String? _date = widget.day?['day'] as String?;
   late final _capacity = TextEditingController(
     text: widget.day?['capacity']?.toString(),
   );
-  late final _duration = TextEditingController(
-    text: widget.day?['duration_minutes']?.toString(),
-  );
-  late final _periods = TextEditingController(
-    text: widget.day == null
-        ? ''
-        : _items(widget.day!, 'periods')
-              .map(
-                (p) =>
-                    '${_clock(p['start_minute'] as int)}-${_clock(p['end_minute'] as int)}',
-              )
-              .join('\n'),
-  );
+  late int _duration = widget.day?['duration_minutes'] as int? ?? 20;
+  late DateTime? _date =
+      _periods.firstOrNull?.start ??
+      (widget.day == null
+          ? null
+          : DateTime.parse(widget.day!['day'] as String));
+  late List<({DateTime start, DateTime end})> _periods = widget.day == null
+      ? []
+      : [
+          for (final period in _items(widget.day!, 'periods'))
+            (
+              start: _dayInstant(
+                widget.day!['day'] as String,
+                period['start_minute'] as int,
+              ).toLocal(),
+              end: _dayInstant(
+                widget.day!['day'] as String,
+                period['end_minute'] as int,
+              ).toLocal(),
+            ),
+        ];
   String? _error;
 
   @override
   void dispose() {
     _capacity.dispose();
-    _duration.dispose();
-    _periods.dispose();
     super.dispose();
   }
 
+  DateTime _at(DateTime date, TimeOfDay time) =>
+      DateTime(date.year, date.month, date.day, time.hour, time.minute);
+
   Future<void> _pickDate() async {
-    final now = DateTime.now().toUtc();
+    final now = DateTime.now();
     final date = await showDatePicker(
       context: context,
-      firstDate: DateTime(now.year, now.month, now.day),
+      initialDate: _date ?? now,
+      firstDate: DateUtils.dateOnly(now),
       lastDate: DateTime(now.year + 10),
     );
-    if (mounted && date != null) setState(() => _date = _dateKey(date));
+    if (!mounted || date == null) return;
+    setState(() {
+      _date = date;
+      if (_periods.isEmpty) {
+        _periods.add((
+          start: _at(date, const TimeOfDay(hour: 9, minute: 0)),
+          end: _at(date, const TimeOfDay(hour: 11, minute: 0)),
+        ));
+      } else {
+        _periods = [
+          for (final period in _periods)
+            (
+              start: _at(date, TimeOfDay.fromDateTime(period.start)),
+              end: _at(date, TimeOfDay.fromDateTime(period.end)),
+            ),
+        ];
+      }
+    });
   }
 
-  int _minute(String hour, String minute) {
-    final h = int.parse(hour);
-    final m = int.parse(minute);
-    if (m > 59 || h > 24 || (h == 24 && m > 0)) throw const FormatException();
-    return h * 60 + m;
+  Future<void> _pickTime(int index, {required bool start}) async {
+    final period = _periods[index];
+    final value = start ? period.start : period.end;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(value),
+    );
+    if (!mounted || time == null) return;
+    setState(() {
+      _error = null;
+      _periods[index] = start
+          ? (start: _at(value, time), end: period.end)
+          : (start: period.start, end: _at(value, time));
+    });
   }
+
+  int get _slots => _periods.fold(0, (total, period) {
+    final length = period.end.difference(period.start).inMinutes;
+    return total + (length > 0 ? length ~/ _duration : 0);
+  });
 
   void _save() {
-    final date = _date;
-    final capacity = int.tryParse(_capacity.text.trim());
-    final duration = int.tryParse(_duration.text.trim());
-    if (date == null ||
-        capacity == null ||
-        capacity < 1 ||
-        duration == null ||
-        duration < 1 ||
-        duration > 1440) {
+    final selected = _date;
+    final applicants = int.tryParse(_capacity.text.trim());
+    if (selected == null ||
+        applicants == null ||
+        applicants < 1 ||
+        applicants > 2147483647) {
       setState(
-        () => _error = 'Choose a date, set a positive capacity, and enter a duration from 1 to 1440 minutes.',
+        () => _error =
+            'Choose a date and enter a positive maximum number of applicants.',
       );
       return;
     }
-    final periods = <JsonObject>[];
-    try {
-      for (final line
-          in _periods.text
-              .split('\n')
-              .map((line) => line.trim())
-              .where((line) => line.isNotEmpty)) {
-        final match = RegExp(r'^(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})$')
-            .firstMatch(line);
-        if (match == null) throw const FormatException();
-        final start = _minute(match[1]!, match[2]!);
-        final end = _minute(match[3]!, match[4]!);
-        if (end - start < duration) throw const FormatException();
-        periods.add({'start_minute': start, 'end_minute': end});
+    final periods = [..._periods]..sort((a, b) => a.start.compareTo(b.start));
+    final day =
+        widget.day?['day'] as String? ??
+        _dateKey((periods.firstOrNull?.start ?? selected).toUtc());
+    final base = _dayInstant(day, 0);
+    final setup = <JsonObject>[];
+    DateTime? previousEnd;
+    for (final period in periods) {
+      final start = period.start.difference(base).inMinutes;
+      final end = period.end.difference(base).inMinutes;
+      if (start < 0 || end > 1440) {
+        setState(
+          () => _error = 'These hours cannot be saved together. Use separate interview days for the early and late periods.',
+        );
+        return;
       }
-      periods.sort(
-        (a, b) =>
-            (a['start_minute'] as int).compareTo(b['start_minute'] as int),
-      );
-      for (var i = 1; i < periods.length; i++) {
-        if ((periods[i]['start_minute'] as int) <
-            (periods[i - 1]['end_minute'] as int)) {
-          throw const FormatException();
-        }
+      if (end - start < _duration ||
+          (previousEnd != null && period.start.isBefore(previousEnd))) {
+        setState(
+          () => _error = 'Choose hours that do not overlap. Each period must fit at least one interview.',
+        );
+        return;
       }
-    } on FormatException {
-      setState(
-        () => _error = 'Use nonoverlapping HH:MM-HH:MM periods that fit the interview duration.',
-      );
-      return;
+      previousEnd = period.end;
+      setup.add({'start_minute': start, 'end_minute': end});
     }
     Navigator.of(context).pop((
-      date: date,
+      date: day,
       data: <String, dynamic>{
-        'capacity': capacity,
-        'duration_minutes': duration,
-        'periods': periods,
+        'capacity': applicants,
+        'duration_minutes': _duration,
+        'periods': setup,
       },
     ));
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        widget.day == null ? 'Publish Interview Day' : 'Edit Interview Day',
+  Widget build(BuildContext context) {
+    final labels = MaterialLocalizations.of(context);
+    final durations = {10, 15, 20, 30, 45, 60, _duration}.toList()..sort();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          widget.day == null ? 'Publish Interview Day' : 'Edit Interview Day',
+        ),
       ),
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          OutlinedButton(
-            onPressed: widget.day == null ? _pickDate : null,
-            child: Text(_date == null ? 'Choose date (UTC)' : '$_date UTC'),
-          ),
-          TextField(
-            controller: _capacity,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Maximum applicants'),
-          ),
-          TextField(
-            controller: _duration,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Minimum interview duration in minutes',
+      body: SafeArea(
+        child: ListView(
+          padding: CampusSpacing.pagePadding,
+          children: [
+            OutlinedButton.icon(
+              onPressed: widget.day == null ? _pickDate : null,
+              icon: const Icon(Icons.calendar_today_outlined),
+              label: Text(
+                _date == null
+                    ? 'Choose interview date'
+                    : labels.formatFullDate(_date!),
+              ),
             ),
-          ),
-          TextField(
-            controller: _periods,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Availability in UTC',
-              helperText: 'One period per line, e.g. 09:00-11:00',
+            for (var i = 0; i < _periods.length; i++) ...[
+              const SizedBox(height: CampusSpacing.field),
+              if (i > 0)
+                Text(
+                  'Period ${i + 1}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              OutlinedButton(
+                onPressed: () => _pickTime(i, start: true),
+                child: Text(
+                  'Start time · ${_time(i, start: true, labels: labels)}',
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => _pickTime(i, start: false),
+                child: Text(
+                  'End time · ${_time(i, start: false, labels: labels)}',
+                ),
+              ),
+              if (i > 0 || widget.day != null)
+                TextButton(
+                  onPressed: () => setState(() => _periods.removeAt(i)),
+                  child: const Text('Remove period'),
+                ),
+            ],
+            if (_date case final date?)
+              ExpansionTile(
+                title: const Text('Advanced availability'),
+                children: [
+                  TextButton.icon(
+                    onPressed: _periods.length >= 48
+                        ? null
+                        : () => setState(
+                            () => _periods.add((
+                              start: _at(
+                                date,
+                                const TimeOfDay(hour: 13, minute: 0),
+                              ),
+                              end: _at(
+                                date,
+                                const TimeOfDay(hour: 15, minute: 0),
+                              ),
+                            )),
+                          ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add period'),
+                  ),
+                ],
+              ),
+            const SizedBox(height: CampusSpacing.field),
+            DropdownButtonFormField<int>(
+              initialValue: _duration,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Interview duration',
+              ),
+              items: [
+                for (final duration in durations)
+                  DropdownMenuItem(
+                    value: duration,
+                    child: Text('$duration minutes'),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _duration = value!),
             ),
-          ),
-          if (_error case final error?) Text(error),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _save,
-            child: const Text('Save interview day'),
-          ),
-        ],
+            const SizedBox(height: CampusSpacing.field),
+            TextField(
+              controller: _capacity,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Maximum applicants',
+              ),
+            ),
+            const SizedBox(height: CampusSpacing.field),
+            Text(
+              'Scheduling capacity: $_slots appointments',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const Text(
+              'Applicants beyond the available appointments stay unscheduled.',
+            ),
+            if (_error case final error?)
+              CampusFeedback(error, icon: Icons.error_outline),
+            const SizedBox(height: CampusSpacing.section),
+            FilledButton(
+              onPressed: _save,
+              child: const Text('Save interview day'),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  String _time(
+    int index, {
+    required bool start,
+    required MaterialLocalizations labels,
+  }) {
+    final period = _periods[index];
+    return labels.formatTimeOfDay(
+      TimeOfDay.fromDateTime(start ? period.start : period.end),
+    );
+  }
 }
 
 class _ScheduleScreen extends StatefulWidget {
@@ -472,7 +598,7 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) => _InterviewPage(
-    title: 'Schedule · ${widget.day['day']}',
+    title: 'Schedule · ${_displayDay(context, widget.day)}',
     load: (api, token) => api.interviewSchedule(
       token,
       widget.club.id,
@@ -513,8 +639,7 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
                   ? null
                   : () => cancel({'scope': 'period', 'period': period}),
               child: Text(
-                'Cancel period ${_clock(period['start_minute'] as int)}–'
-                '${_clock(period['end_minute'] as int)} UTC',
+                'Cancel period · ${_localTime(context, _dayInstant(widget.day['day'] as String, period['start_minute'] as int).toIso8601String())}',
               ),
             ),
         ],
@@ -526,7 +651,7 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
               value: !_unchecked.contains(slot['selection_id']),
               title: Text(slot['applicant_name'] as String),
               subtitle: Text(
-                'Proposed · ${_utcTime(slot['starts_at'] as String)}',
+                'Proposed · ${_localTime(context, slot['starts_at'] as String)}',
               ),
               onChanged: busy
                   ? null
@@ -549,7 +674,7 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
                     [
                       _statusLabel(slot['status']),
                       if (slot['starts_at'] case final String start)
-                        _utcTime(start),
+                        _localTime(context, start),
                       if (slot['cancellation_reason'] case final String reason)
                         reason,
                     ].join('\n'),
@@ -646,7 +771,9 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
           for (final audit in _items(data, 'cancellations'))
             ListTile(
               title: Text(audit['reason'] as String),
-              subtitle: Text(_utcTime(audit['created_at'] as String)),
+              subtitle: Text(
+                _localTime(context, audit['created_at'] as String),
+              ),
             ),
         ],
       ];
@@ -682,11 +809,11 @@ class InterviewAppointmentsScreen extends StatelessWidget {
                 [
                   _statusLabel(item['status']),
                   if (item['starts_at'] case final String start)
-                    _utcTime(start)
+                    _localTime(context, start)
                   else
-                    '${item['day']} UTC',
+                    _displayDay(context, item),
                   if (item['ends_at'] case final String end)
-                    'Ends ${_utcTime(end)}',
+                    'Ends ${_localTime(context, end)}',
                   if (item['cancellation_reason'] case final String reason)
                     reason,
                 ].join('\n'),
@@ -726,7 +853,9 @@ class InterviewNoticesScreen extends StatelessWidget {
             child: ListTile(
               leading: const Icon(Icons.notifications_outlined),
               title: Text(notice['message'] as String),
-              subtitle: Text(_utcTime(notice['created_at'] as String)),
+              subtitle: Text(
+                _localTime(context, notice['created_at'] as String),
+              ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => _openBooking(context, notice),
             ),
@@ -850,6 +979,7 @@ class _CancelInterviewScreenState extends State<_CancelInterviewScreen> {
               ),
             TextField(
               controller: _reason,
+              inputFormatters: humanTextFormatters,
               enabled: !_submitting,
               maxLength: 1000,
               maxLines: 3,

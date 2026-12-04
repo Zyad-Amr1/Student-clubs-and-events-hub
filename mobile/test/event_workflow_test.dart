@@ -236,6 +236,8 @@ void main() {
   testWidgets('Club Admin opens draft editor from verified managed club', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final transport = WorkflowTransport(role: 'student');
     await tester.pumpWidget(
       CampusConnectApp(
@@ -245,14 +247,30 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Robotics Club'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('create-event-$clubId')));
+    final start = find.byKey(const ValueKey('create-event-$clubId'));
+    await tester.scrollUntilVisible(start, 120);
+    await tester.tap(start);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('draft-title')), findsOneWidget);
+    final title = find.byKey(const ValueKey('draft-title'));
+    expect(title, findsOneWidget);
+    await tester.enterText(title, 'Invalid\x01 title');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('create-draft')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-draft')));
     await tester.pumpAndSettle();
-    expect(find.text('Enter Event title.'), findsOneWidget);
+    final error = find.textContaining(
+      'Event title contains an unsupported character',
+    );
+    expect(error, findsOneWidget);
+    final errorBounds = tester.getRect(error);
+    final nextField = tester.getRect(
+      find.byKey(const ValueKey('draft-description')),
+    );
+    expect(errorBounds.bottom, lessThanOrEqualTo(nextField.top));
+    expect(tester.takeException(), isNull);
     expect(transport.calls, isNot(contains('/api/v1/clubs/$clubId/events')));
   });
 
@@ -357,9 +375,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final fields = {
-      'draft-title': 'AI Workshop',
-      'draft-description': 'Practical project session',
-      'draft-venue': 'Engineering Hall',
+      'draft-title': 'AI\x00 Workshop',
+      'draft-description': 'Practical project session\nورشة العمل',
+      'draft-venue': 'Engineering\x00 Hall',
       'draft-capacity': '40',
     };
     for (final entry in fields.entries) {
@@ -390,7 +408,7 @@ void main() {
     final payload =
         jsonDecode(transport.bodies[createIndex]!) as Map<String, dynamic>;
     expect(payload['title'], 'AI Workshop');
-    expect(payload['description'], 'Practical project session');
+    expect(payload['description'], 'Practical project session\nورشة العمل');
     expect(payload['venue'], 'Engineering Hall');
     expect(payload['seat_capacity'], 40);
     expect(

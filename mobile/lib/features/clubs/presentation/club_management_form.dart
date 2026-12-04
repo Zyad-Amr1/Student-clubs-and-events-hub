@@ -101,7 +101,7 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
         child: Form(
           key: _form,
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: CampusSpacing.pagePadding,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               const CampusSectionHeader(title: 'Club information'),
@@ -109,7 +109,9 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
                 Text('Club name · ${widget.club!.name}')
               else
                 _field(_name, 'Club name', 120),
+              const SizedBox(height: CampusSpacing.field),
               _field(_description, 'Description', 3000, lines: 5),
+              const SizedBox(height: CampusSpacing.field),
               DropdownButtonFormField<String>(
                 key: const ValueKey('club-category-choice'),
                 initialValue: _category,
@@ -182,6 +184,7 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
     int lines = 1,
   }) => TextFormField(
     controller: controller,
+    inputFormatters: humanTextFormatters,
     enabled: !_busy,
     maxLength: limit,
     maxLines: lines,

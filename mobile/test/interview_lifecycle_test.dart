@@ -143,7 +143,10 @@ void main() {
       find.textContaining('expired without an appointment'),
       findsOneWidget,
     );
-    await tester.tap(find.text('2031-02-03'));
+    final labels = MaterialLocalizations.of(
+      tester.element(find.byType(StudentInterviewScreen)),
+    );
+    await tester.tap(find.text(labels.formatFullDate(DateTime(2031, 2, 3))));
     await tester.pumpAndSettle();
     expect(find.text('Appointment status · Unscheduled'), findsOneWidget);
     expect(find.textContaining('No-show'), findsNothing);
