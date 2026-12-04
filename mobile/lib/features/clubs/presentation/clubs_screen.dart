@@ -264,19 +264,6 @@ class _ClubsScreenState extends State<ClubsScreen> {
                       const SizedBox(height: 6),
                       _buildCategoryChips(),
                     ],
-                    TextField(
-                      inputFormatters: humanTextFormatters,
-                      key: const ValueKey('club-category-filter'),
-                      controller: _categoryController,
-                      maxLength: 80,
-                      onChanged: (_) => _criteriaChanged(),
-                      decoration: const InputDecoration(
-                        labelText: 'Category',
-                        prefixIcon: Icon(Icons.filter_list),
-                        counterText: '',
-                        isDense: true,
-                      ),
-                    ),
                     const SizedBox(height: 8),
                   ],
                 ),
@@ -305,14 +292,6 @@ class _ClubsScreenState extends State<ClubsScreen> {
                           child: Text(
                             _loadingMore ? 'Loading…' : 'Load more',
                             style: const TextStyle(fontSize: 11),
-                          ),
-                        )
-                      else
-                        const Text(
-                          'Browse by category',
-                          style: TextStyle(
-                            color: CampusColors.inkMuted,
-                            fontSize: 11,
                           ),
                         ),
                     ],

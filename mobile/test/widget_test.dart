@@ -268,10 +268,14 @@ void main() {
         find.byKey(const ValueKey('club-search')),
         'Music',
       );
+      await tester.tap(find.byTooltip('Filter by category'));
+      await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const ValueKey('club-category-filter')),
+        find.byKey(const ValueKey('club-category-filter-sheet')),
         'Arts',
       );
+      await tester.tap(find.text('Apply filter'));
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(backend.browseQueries.last, {

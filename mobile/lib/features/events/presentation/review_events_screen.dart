@@ -1,6 +1,7 @@
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/input_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Student Affairs only; server validates JWT and role for every operation.
@@ -70,7 +71,16 @@ class _ReviewEventsScreenState extends State<ReviewEventsScreen> {
     }
   }
 
+  Future<String?> _askRejectionReason() async {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => const _EventRejectionDialog(),
+    );
+  }
+
   Future<void> _review(ManagedEvent event, String decision) async {
+    final reason = decision == 'reject' ? await _askRejectionReason() : null;
+    if (!mounted || (decision == 'reject' && reason == null)) return;
     setState(() {
       _actingId = event.id;
       _error = null;
@@ -79,7 +89,12 @@ class _ReviewEventsScreenState extends State<ReviewEventsScreen> {
     try {
       final session = StudentSessionScope.of(context);
       final result = await session.authenticated(
-        (token) => session.api.reviewEvent(token, event.id, decision: decision),
+        (token) => session.api.reviewEvent(
+          token,
+          event.id,
+          decision: decision,
+          reason: reason,
+        ),
       );
       if (!mounted) return;
       setState(() {
@@ -154,7 +169,15 @@ class _ReviewEventsScreenState extends State<ReviewEventsScreen> {
                           ),
                           Text(event.description),
                           Text('Venue: ${event.venue}'),
-                          Text('Start: ${event.startsAt.toLocal()}'),
+                          Text(
+                            'Start: ${MaterialLocalizations.of(context).formatFullDate(event.startsAt.toLocal())} · '
+                            '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(event.startsAt.toLocal()))}',
+                          ),
+                          if (event.endsAt case final endsAt?)
+                            Text(
+                              'End: ${MaterialLocalizations.of(context).formatFullDate(endsAt.toLocal())} · '
+                              '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(endsAt.toLocal()))}',
+                            ),
                           Text('Capacity: ${event.seatCapacity}'),
                           const Text('Status: pending · Not published'),
                           const SizedBox(height: 8),
@@ -193,5 +216,62 @@ class _ReviewEventsScreenState extends State<ReviewEventsScreen> {
               ],
             ),
     ),
+  );
+}
+
+class _EventRejectionDialog extends StatefulWidget {
+  const _EventRejectionDialog();
+
+  @override
+  State<_EventRejectionDialog> createState() => _EventRejectionDialogState();
+}
+
+class _EventRejectionDialogState extends State<_EventRejectionDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final reason = _controller.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'Enter a reason the Club Admin can act on.');
+      return;
+    }
+    Navigator.of(context).pop(reason);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('Reject event submission?'),
+    content: TextField(
+      key: const ValueKey('event-rejection-reason'),
+      controller: _controller,
+      inputFormatters: humanTextFormatters,
+      maxLength: 1000,
+      maxLines: 3,
+      autofocus: true,
+      decoration: InputDecoration(
+        labelText: 'Reason for rejection',
+        helperText: 'This reason will be shown to the Club Admin.',
+        errorText: _error,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Keep pending'),
+      ),
+      FilledButton(
+        key: const ValueKey('confirm-event-rejection'),
+        onPressed: _submit,
+        child: const Text('Reject event'),
+      ),
+    ],
   );
 }

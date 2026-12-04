@@ -357,7 +357,9 @@ class ManagedEvent {
     required this.seatCapacity,
     required this.approvalStatus,
     required this.isPublished,
+    this.endsAt,
     this.cancelledAt,
+    this.rejectionReason,
   });
 
   final String id;
@@ -366,10 +368,12 @@ class ManagedEvent {
   final String description;
   final String venue;
   final DateTime startsAt;
+  final DateTime? endsAt;
   final int seatCapacity;
   final String approvalStatus;
   final bool isPublished;
   final DateTime? cancelledAt;
+  final String? rejectionReason;
 
   factory ManagedEvent.fromJson(JsonObject json) => ManagedEvent(
     id: json['id'] as String,
@@ -378,6 +382,10 @@ class ManagedEvent {
     description: json['description'] as String,
     venue: json['venue'] as String,
     startsAt: DateTime.parse(json['starts_at'] as String),
+    endsAt: switch (json['ends_at']) {
+      final String value => DateTime.parse(value),
+      _ => null,
+    },
     seatCapacity: json['seat_capacity'] as int,
     approvalStatus: json['approval_status'] as String,
     isPublished: json['is_published'] as bool,
@@ -385,6 +393,7 @@ class ManagedEvent {
       final String value => DateTime.parse(value),
       _ => null,
     },
+    rejectionReason: json['rejection_reason'] as String?,
   );
 }
 
@@ -586,6 +595,7 @@ class CampusApi {
     required String description,
     required String venue,
     required DateTime startsAt,
+    DateTime? endsAt,
     required int seatCapacity,
   }) async {
     final json = await _request(
@@ -597,6 +607,34 @@ class CampusApi {
         'description': description.trim(),
         'venue': venue.trim(),
         'starts_at': startsAt.toUtc().toIso8601String(),
+        'ends_at': endsAt?.toUtc().toIso8601String(),
+        'seat_capacity': seatCapacity,
+      },
+    );
+    return ManagedEvent.fromJson(json);
+  }
+
+  Future<ManagedEvent> updateDraftEvent({
+    required String token,
+    required String clubId,
+    required String eventId,
+    required String title,
+    required String description,
+    required String venue,
+    required DateTime startsAt,
+    DateTime? endsAt,
+    required int seatCapacity,
+  }) async {
+    final json = await _request(
+      'PUT',
+      '/api/v1/clubs/${Uri.encodeComponent(clubId)}/events/${Uri.encodeComponent(eventId)}',
+      token: token,
+      body: {
+        'title': title.trim(),
+        'description': description.trim(),
+        'venue': venue.trim(),
+        'starts_at': startsAt.toUtc().toIso8601String(),
+        'ends_at': endsAt?.toUtc().toIso8601String(),
         'seat_capacity': seatCapacity,
       },
     );
@@ -647,6 +685,7 @@ class CampusApi {
     String token,
     String eventId, {
     required String decision,
+    String? reason,
   }) async {
     if (decision != 'approve' && decision != 'reject') {
       throw const ApiFailure('Invalid event review decision.');
@@ -655,7 +694,7 @@ class CampusApi {
       'POST',
       '/api/v1/student-affairs/events/${Uri.encodeComponent(eventId)}/review',
       token: token,
-      body: {'decision': decision},
+      body: {'decision': decision, 'reason': ?reason},
     );
     return ManagedEvent.fromJson(json);
   }

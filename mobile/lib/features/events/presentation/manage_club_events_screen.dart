@@ -64,6 +64,15 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
     if (mounted) await _load(reset: true);
   }
 
+  Future<void> _edit(ManagedEvent event) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CreateEventScreen(club: widget.club, event: event),
+      ),
+    );
+    if (mounted) await _load(reset: true);
+  }
+
   Future<void> _submit(ManagedEvent event) async {
     if (_busy) return;
     setState(() {
@@ -104,6 +113,12 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
+    String time(DateTime value) {
+      final local = value.toLocal();
+      return '${l10n.formatMediumDate(local)} Â· '
+          '${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Manage Events')),
       body: SafeArea(
@@ -139,28 +154,84 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
               for (final event in _events)
                 Card(
                   key: ValueKey('managed-event-${event.id}'),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          event.title,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 6),
-                        CampusStatus(_status(event)),
-                        const SizedBox(height: 6),
-                        Text(event.venue),
-                        Text(l10n.formatMediumDate(event.startsAt.toLocal())),
-                        if (event.approvalStatus == 'draft' &&
-                            event.cancelledAt == null)
-                          TextButton(
-                            onPressed: _busy ? null : () => _submit(event),
-                            child: const Text('Submit for Review'),
-                          ),
-                      ],
+                  child: ExpansionTile(
+                    initiallyExpanded: event.approvalStatus == 'rejected',
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    title: Text(event.title),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CampusStatus(_status(event)),
+                          const SizedBox(height: 4),
+                          Text(event.venue),
+                          if ((event.approvalStatus == 'draft' ||
+                                  event.approvalStatus == 'rejected') &&
+                              event.cancelledAt == null) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                OutlinedButton.icon(
+                                  key: ValueKey('edit-event-${event.id}'),
+                                  onPressed: _busy ? null : () => _edit(event),
+                                  icon: const Icon(Icons.edit_outlined),
+                                  label: Text(
+                                    event.approvalStatus == 'rejected'
+                                        ? 'Edit and resubmit'
+                                        : 'Edit draft',
+                                  ),
+                                ),
+                                if (event.approvalStatus == 'draft')
+                                  FilledButton.tonal(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _submit(event),
+                                    child: const Text('Submit for Review'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          event.description,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      CampusDetailRow(
+                        Icons.schedule_outlined,
+                        'Starts',
+                        time(event.startsAt),
+                      ),
+                      if (event.endsAt case final endsAt?)
+                        CampusDetailRow(
+                          Icons.schedule_outlined,
+                          'Ends',
+                          time(endsAt),
+                        ),
+                      CampusDetailRow(
+                        Icons.groups_outlined,
+                        'Capacity',
+                        '${event.seatCapacity}',
+                      ),
+                      if (event.approvalStatus == 'rejected') ...[
+                        const SizedBox(height: 8),
+                        CampusFeedback(
+                          'Student Affairs: ${event.rejectionReason ?? 'No reason was recorded.'}',
+                          icon: Icons.feedback_outlined,
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                    ],
                   ),
                 ),
               if (_events.length < _total)

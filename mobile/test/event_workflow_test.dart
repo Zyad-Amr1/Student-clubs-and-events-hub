@@ -46,6 +46,8 @@ class WorkflowTransport implements ApiTransport {
   bool denyReview = false;
   bool queueEmpty = false;
   bool draftSubmitted = false;
+  String editedEventStatus = 'rejected';
+  Map<String, dynamic>? editedEventBody;
 
   Map<String, dynamic> event([String state = 'draft']) => {
     'id': eventId,
@@ -54,10 +56,14 @@ class WorkflowTransport implements ApiTransport {
     'description': 'Practical project session',
     'venue': 'Engineering Hall',
     'starts_at': '2030-12-10T12:00:00Z',
-    'ends_at': null,
+    'ends_at': '2030-12-10T14:00:00Z',
     'seat_capacity': 40,
     'approval_status': state,
     'is_published': state == 'approved',
+    'cancelled_at': null,
+    'rejection_reason': state == 'rejected'
+        ? 'Please clarify the event details.'
+        : null,
   };
 
   @override
@@ -117,12 +123,34 @@ class WorkflowTransport implements ApiTransport {
               'title': 'Published event',
             },
             {
-              ...event('rejected'),
+              ...event(editedEventStatus),
               'id': 'declined-event',
-              'title': 'Declined event',
+              'title': editedEventBody?['title'] ?? 'Declined event',
+              'description':
+                  editedEventBody?['description'] ?? event()['description'],
+              'venue': editedEventBody?['venue'] ?? event()['venue'],
+              'seat_capacity': editedEventBody?['seat_capacity'] ?? 40,
             },
           ],
           'total': 3,
+        }),
+      );
+    }
+    if (uri.path == '/api/v1/clubs/$clubId/events/declined-event' &&
+        method == 'PUT') {
+      editedEventBody = jsonDecode(body!) as Map<String, dynamic>;
+      editedEventStatus = 'draft';
+      return ApiReply(
+        200,
+        jsonEncode({
+          ...event('draft'),
+          'id': 'declined-event',
+          'title': editedEventBody!['title'],
+          'description': editedEventBody!['description'],
+          'venue': editedEventBody!['venue'],
+          'starts_at': editedEventBody!['starts_at'],
+          'ends_at': editedEventBody!['ends_at'],
+          'seat_capacity': editedEventBody!['seat_capacity'],
         }),
       );
     }
@@ -130,15 +158,26 @@ class WorkflowTransport implements ApiTransport {
       draftSubmitted = true;
       return ApiReply(200, jsonEncode(event('pending')));
     }
+    if (uri.path == '/api/v1/clubs/$clubId/events/declined-event/submit') {
+      editedEventStatus = 'pending';
+      return ApiReply(
+        200,
+        jsonEncode({...event('pending'), 'id': 'declined-event'}),
+      );
+    }
     if (uri.path == '/api/v1/student-affairs/events/$eventId/review') {
       if (denyReview) {
         return const ApiReply(403, '{"detail":"Insufficient permissions"}');
       }
-      final decision = (jsonDecode(body!) as Map<String, dynamic>)['decision'];
+      final reviewBody = jsonDecode(body!) as Map<String, dynamic>;
+      final decision = reviewBody['decision'];
       queueEmpty = true;
       return ApiReply(
         200,
-        jsonEncode(event(decision == 'approve' ? 'approved' : 'rejected')),
+        jsonEncode({
+          ...event(decision == 'approve' ? 'approved' : 'rejected'),
+          if (decision == 'reject') 'rejection_reason': reviewBody['reason'],
+        }),
       );
     }
     if (uri.path == '/api/v1/auth/logout') return const ApiReply(204, '');
@@ -148,6 +187,41 @@ class WorkflowTransport implements ApiTransport {
 
 CampusApi workflowApi(WorkflowTransport transport) =>
     CampusApi(transport: transport, baseUri: Uri.parse('http://10.0.2.2:8000'));
+
+Future<void> scrollTo(WidgetTester tester, Finder target) async {
+  final currentList = find.byType(ListView).last;
+  final scrollable = find
+      .descendant(
+        of: currentList,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        ),
+      )
+      .first;
+  for (var attempt = 0; attempt < 8 && target.evaluate().isEmpty; attempt++) {
+    await tester.drag(scrollable, const Offset(0, -220));
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+  final bottomInset =
+      tester.view.viewInsets.bottom / tester.view.devicePixelRatio;
+  final visibleBottom = size.height - bottomInset;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    final bounds = tester.getRect(target);
+    if (bounds.top >= 56 && bounds.bottom <= visibleBottom - 8) break;
+    final delta = bounds.bottom > visibleBottom - 8 ? -160.0 : 160.0;
+    await tester.dragFrom(
+      Offset(size.width / 2, (56 + visibleBottom) / 2),
+      Offset(0, delta),
+    );
+    await tester.pumpAndSettle();
+  }
+}
 
 void main() {
   test(
@@ -218,9 +292,11 @@ void main() {
         'test-only-token',
         eventId,
         decision: 'reject',
+        reason: 'Please clarify the event details.',
       );
       expect(rejected.approvalStatus, 'rejected');
       expect(rejected.isPublished, false);
+      expect(rejected.rejectionReason, 'Please clarify the event details.');
       transport.denyReview = true;
       await expectLater(
         api.reviewEvent('test-only-token', eventId, decision: 'approve'),
@@ -248,7 +324,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Robotics Club'), findsOneWidget);
     final start = find.byKey(const ValueKey('create-event-$clubId'));
-    await tester.scrollUntilVisible(start, 120);
+    await scrollTo(tester, start);
     await tester.tap(start);
     await tester.pumpAndSettle();
     final title = find.byKey(const ValueKey('draft-title'));
@@ -257,8 +333,7 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 200);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('create-draft')));
-    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const ValueKey('create-draft')));
     await tester.tap(find.byKey(const ValueKey('create-draft')));
     await tester.pumpAndSettle();
     final error = find.textContaining(
@@ -290,11 +365,7 @@ void main() {
     expect(find.text('AI Workshop'), findsOneWidget);
     expect(find.text('Draft'), findsOneWidget);
     expect(find.text('Approved · Published'), findsOneWidget);
-    final rejected = find.text('Rejected');
-    await tester.scrollUntilVisible(rejected, 200);
-    expect(rejected, findsOneWidget);
     final submit = find.text('Submit for Review');
-    await tester.scrollUntilVisible(submit, -200);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Pending review'), findsOneWidget);
@@ -302,6 +373,71 @@ void main() {
     expect(
       transport.calls,
       contains('/api/v1/clubs/$clubId/events/$eventId/submit'),
+    );
+    final rejected = find.text('Rejected');
+    await scrollTo(tester, rejected);
+    expect(rejected, findsOneWidget);
+  });
+
+  testWidgets('Club Admin revises a rejected event before resubmitting', (
+    tester,
+  ) async {
+    final transport = WorkflowTransport(role: 'student');
+    await tester.pumpWidget(
+      CampusConnectApp(
+        api: workflowApi(transport),
+        tokenStore: WorkflowStore(portal: 'clubAdmin'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage Events'));
+    await tester.pumpAndSettle();
+
+    final edit = find.byKey(const ValueKey('edit-event-declined-event'));
+    await scrollTo(tester, edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Please clarify the event details.'),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('draft-title')),
+      'Revised AI Workshop',
+    );
+    final save = find.byKey(const ValueKey('save-event'));
+    await scrollTo(tester, save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Status: draft'), findsOneWidget);
+    expect(
+      find.textContaining('Please clarify the event details.'),
+      findsNothing,
+    );
+    expect(
+      transport.calls,
+      contains('/api/v1/clubs/$clubId/events/declined-event'),
+    );
+    final updateIndex = transport.calls.lastIndexOf(
+      '/api/v1/clubs/$clubId/events/declined-event',
+    );
+    expect(transport.methods[updateIndex], 'PUT');
+    expect(
+      jsonDecode(transport.bodies[updateIndex]!)['title'],
+      'Revised AI Workshop',
+    );
+
+    final submit = find.byKey(const ValueKey('submit-draft'));
+    await scrollTo(tester, submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Submitted. Awaiting Student Affairs approval.'),
+      findsOneWidget,
+    );
+    expect(
+      transport.calls,
+      contains('/api/v1/clubs/$clubId/events/declined-event/submit'),
     );
   });
 
@@ -386,7 +522,7 @@ void main() {
       await tester.enterText(field, entry.value);
     }
     final pickStart = find.byKey(const ValueKey('pick-start-date'));
-    await tester.ensureVisible(pickStart);
+    await scrollTo(tester, pickStart);
     await tester.tap(pickStart);
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
@@ -395,15 +531,16 @@ void main() {
     await tester.pumpAndSettle();
 
     final create = find.byKey(const ValueKey('create-draft'));
-    await tester.ensureVisible(create);
+    await scrollTo(tester, create);
     await tester.tap(create);
     await tester.pumpAndSettle();
-    expect(find.text('Status: draft'), findsOneWidget);
-    expect(find.text('Published: No'), findsOneWidget);
     final createIndex = transport.calls.lastIndexOf(
       '/api/v1/clubs/$clubId/events',
     );
     expect(createIndex, greaterThanOrEqualTo(0));
+    expect(find.byKey(const ValueKey('event-error')), findsNothing);
+    expect(find.text('Status: draft'), findsOneWidget);
+    expect(find.text('Published: No'), findsOneWidget);
     expect(transport.methods[createIndex], 'POST');
     final payload =
         jsonDecode(transport.bodies[createIndex]!) as Map<String, dynamic>;
@@ -419,7 +556,7 @@ void main() {
     expect(payload.containsKey('is_published'), isFalse);
 
     final submit = find.byKey(const ValueKey('submit-draft'));
-    await tester.ensureVisible(submit);
+    await scrollTo(tester, submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Status: pending'), findsOneWidget);
@@ -456,6 +593,13 @@ void main() {
     await tester.ensureVisible(reject);
     await tester.tap(reject);
     await tester.pumpAndSettle();
+    expect(find.text('Reason for rejection'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('event-rejection-reason')),
+      'Please add the campus room number.',
+    );
+    await tester.tap(find.byKey(const ValueKey('confirm-event-rejection')));
+    await tester.pumpAndSettle();
     expect(find.text('AI Workshop: rejected and unpublished'), findsOneWidget);
     expect(find.text('No pending events to review.'), findsOneWidget);
     expect(find.text('Awaiting review: 0'), findsOneWidget);
@@ -465,7 +609,10 @@ void main() {
     );
     expect(reviewIndex, greaterThanOrEqualTo(0));
     expect(transport.methods[reviewIndex], 'POST');
-    expect(jsonDecode(transport.bodies[reviewIndex]!), {'decision': 'reject'});
+    expect(jsonDecode(transport.bodies[reviewIndex]!), {
+      'decision': 'reject',
+      'reason': 'Please add the campus room number.',
+    });
     expect(
       transport.calls.lastIndexOf('/api/v1/student-affairs/events/pending'),
       greaterThan(reviewIndex),
