@@ -305,4 +305,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This field is required'), findsWidgets);
   });
+
+  testWidgets('authentication remains scrollable on a narrow phone viewport', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_app(_MockTransport(), _MemoryStore()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('open-auth')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('auth-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('register-name')), findsOneWidget);
+
+    final submit = find.byKey(const ValueKey('auth-submit'));
+    await tester.ensureVisible(submit);
+    expect(submit, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('club discovery remains usable on a narrow phone viewport', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_app(_MockTransport(), _MemoryStore()));
+    await tester.pumpAndSettle();
+    await _login(tester);
+
+    expect(find.byKey(const ValueKey('club-search')), findsOneWidget);
+    expect(find.text('Mock Campus Engineering Club'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
