@@ -1,6 +1,7 @@
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/input_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Small club-scoped MVP editor; only the backend can create/submit events.
@@ -58,9 +59,6 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       _error = null;
     });
   }
-
-  String? _required(String? text) =>
-      text == null || text.trim().isEmpty ? 'Required field' : null;
 
   Future<void> _create() async {
     if (!_formKey.currentState!.validate()) return;
@@ -149,7 +147,8 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       TextFormField(
                         key: const ValueKey('draft-title'),
                         controller: _title,
-                        validator: _required,
+                        validator: (text) =>
+                            validateInputText(text, 'Event title'),
                         maxLength: 160,
                         decoration: const InputDecoration(
                           labelText: 'Event title',
@@ -158,7 +157,11 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       TextFormField(
                         key: const ValueKey('draft-description'),
                         controller: _description,
-                        validator: _required,
+                        validator: (text) => validateInputText(
+                          text,
+                          'Description',
+                          multiline: true,
+                        ),
                         maxLength: 10000,
                         maxLines: 3,
                         decoration: const InputDecoration(
@@ -168,7 +171,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       TextFormField(
                         key: const ValueKey('draft-venue'),
                         controller: _venue,
-                        validator: _required,
+                        validator: (text) => validateInputText(text, 'Venue'),
                         maxLength: 200,
                         decoration: const InputDecoration(labelText: 'Venue'),
                       ),

@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.input_text import validate_text
+
 
 class AccountCreationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -21,10 +23,7 @@ class AccountCreationInput(BaseModel):
     def normalize_name(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
-        value = value.strip()
-        if any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("Full name contains invalid characters")
-        return value
+        return validate_text(value, "Full name").strip()
 
     @field_validator("email")
     @classmethod
@@ -36,10 +35,7 @@ class AccountCreationInput(BaseModel):
     def normalize_university_id(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
-        value = value.strip().upper()
-        if any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("University ID contains invalid characters")
-        return value
+        return validate_text(value, "University ID").strip().upper()
 
     @model_validator(mode="after")
     def validate_confirmation(self) -> "AccountCreationInput":

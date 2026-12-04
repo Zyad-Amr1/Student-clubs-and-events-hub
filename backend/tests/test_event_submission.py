@@ -83,12 +83,13 @@ def test_draft_submits_once_and_remains_unpublished(
     assert set(body) == {
         "id", "club_id", "title", "description", "venue", "starts_at",
         "ends_at", "seat_capacity", "approval_status", "is_published",
-        "created_at", "updated_at",
+        "created_at", "updated_at", "cancelled_at",
     }
     assert body["id"] == owned_draft["id"]
     assert body["club_id"] == str(ids["club"])
     assert body["approval_status"] == "pending"
     assert body["is_published"] is False
+    assert body["cancelled_at"] is None
     assert datetime.fromisoformat(body["starts_at"].replace("Z", "+00:00")).tzinfo
     after = state(draft_test_engine, owned_draft["id"])
     assert (after.approval_status, after.is_published) == ("pending", False)

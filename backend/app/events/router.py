@@ -4,19 +4,56 @@ from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedIdentity, current_identity
 from app.database import get_db
-from app.events.schemas import DraftEventCreate, DraftEventResponse
+from app.events.schemas import DraftEventCreate, DraftEventResponse, PendingEventPage
 from app.models.club import Club, ClubApprovalStatus
 from app.models.club_administrator import ClubAdministrator
 from app.models.event import Event, EventApprovalStatus
 from app.models.user import AccountType
 
 router = APIRouter(prefix="/api/v1/clubs", tags=["Club Event Management"])
+
+
+def _managed_active_club(club_id: UUID, user_id: UUID):
+    return (
+        select(Club)
+        .join(ClubAdministrator, ClubAdministrator.club_id == Club.id)
+        .where(
+            Club.id == club_id,
+            Club.is_active.is_(True),
+            Club.approval_status == ClubApprovalStatus.APPROVED,
+            ClubAdministrator.user_id == user_id,
+        )
+    )
+
+
+@router.get("/{club_id}/events", response_model=PendingEventPage)
+def list_managed_events(
+    club_id: UUID,
+    identity: Annotated[AuthenticatedIdentity, Depends(current_identity)],
+    db: Annotated[Session, Depends(get_db)],
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> PendingEventPage:
+    if identity.user.account_type != AccountType.STUDENT:
+        raise HTTPException(403, "Insufficient permissions")
+    if db.scalar(_managed_active_club(club_id, identity.user.id)) is None:
+        raise HTTPException(404, "Club not found")
+    events = select(Event).where(Event.club_id == club_id)
+    rows = db.scalars(
+        events.order_by(Event.created_at.desc(), Event.id.desc())
+        .offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    return PendingEventPage(
+        events=[DraftEventResponse.model_validate(event) for event in rows],
+        page=page, page_size=page_size,
+        total=db.scalar(select(func.count()).select_from(Event).where(Event.club_id == club_id)) or 0,
+    )
 
 
 @router.post(
@@ -42,14 +79,7 @@ def create_draft_event(
         raise HTTPException(status_code=403, detail="Insufficient permissions")
 
     club = db.scalar(
-        select(Club)
-        .join(ClubAdministrator, ClubAdministrator.club_id == Club.id)
-        .where(
-            Club.id == club_id,
-            Club.is_active.is_(True),
-            Club.approval_status == ClubApprovalStatus.APPROVED,
-            ClubAdministrator.user_id == identity.user.id,
-        )
+        _managed_active_club(club_id, identity.user.id)
         .with_for_update(of=(Club, ClubAdministrator))
     )
     if club is None:

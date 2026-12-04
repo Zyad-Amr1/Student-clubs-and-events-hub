@@ -90,10 +90,15 @@ def test_club_details_openapi_documents_student_only_paged_contract():
     schemas = app.openapi()["components"]["schemas"]
     assert set(schemas["ClubDetailsResponse"]["properties"]) == {
         "club",
+        "club_head",
+        "club_head_availability",
         "events",
         "page",
         "page_size",
         "total",
+    }
+    assert set(schemas["ClubHeadSummary"]["properties"]) == {
+        "full_name", "profile_picture_url",
     }
     assert set(schemas["EventSummary"]["properties"]) == {
         "id",

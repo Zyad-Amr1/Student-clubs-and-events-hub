@@ -28,7 +28,7 @@ void main() {
         await fixture.approveClub(
           studentToken: creator.token,
           affairsToken: affairs,
-          name: '$prefix Science ${i.toString().padLeft(2, '0')}',
+          name: '$prefix Tech ${i.toString().padLeft(2, '0')}',
         ),
       );
     }
@@ -53,7 +53,7 @@ void main() {
     await api.saveClubRequest(creator.token, {
       'name': '$prefix Pending',
       'description': 'Not yet approved.',
-      'category': 'Science',
+      'category': 'Tech',
     });
     final event = await fixture.publishEvent(
       clubId: clubs.first.id,
@@ -65,13 +65,13 @@ void main() {
     final first = await api.clubs(
       viewer.token,
       search: prefix,
-      category: 'Science',
+      category: 'Tech',
     );
     final second = await api.clubs(
       viewer.token,
       page: 2,
       search: prefix,
-      category: 'Science',
+      category: 'Tech',
     );
     expect(first.total, 21);
     expect(first.clubs, hasLength(20));
@@ -93,6 +93,7 @@ void main() {
     expect(all.total, 22);
     expect(all.clubs.map((club) => club.id), isNot(contains(archived.id)));
     final detail = await api.clubDetails(viewer.token, clubs.first.id);
+    expect(detail.clubHead?.fullName, 'Acceptance club-creator');
     expect(detail.events.map((item) => item.id), contains(event.id));
 
     const store = AndroidKeystoreTokenStore();
@@ -106,7 +107,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('club-search')), prefix);
     await tester.enterText(
       find.byKey(const ValueKey('club-category-filter')),
-      'Science',
+      'Tech',
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
     await tester.scrollUntilVisible(
@@ -137,12 +138,23 @@ void main() {
     expect(find.byKey(const ValueKey('load-more-clubs')), findsNothing);
     await tester.enterText(
       find.byKey(const ValueKey('club-category-filter')),
-      'Science',
+      'Tech',
     );
     await tester.pumpAndSettle(const Duration(seconds: 1));
     await tester.tap(find.byKey(ValueKey('club-${clubs.first.id}')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('club-details')), findsOneWidget);
+    expect(find.byKey(const ValueKey('public-club-head')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey('event-${event.id}')),
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('club-details')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.byKey(ValueKey('event-${event.id}')), findsOneWidget);
   });
 }

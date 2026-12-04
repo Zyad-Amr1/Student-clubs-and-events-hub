@@ -7,6 +7,7 @@ import 'package:campusconnect/core/session.dart';
 import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/features/auth/presentation/auth_screen.dart';
 import 'package:campusconnect/features/auth/presentation/profile_screen.dart';
+import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/clubs_screen.dart';
 import 'package:campusconnect/features/auth/presentation/role_home_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,6 +73,7 @@ class _CampusConnectAppState extends State<CampusConnectApp> {
       AppRoutes.authentication: (context) => const AuthScreen(),
       AppRoutes.registration: (context) =>
           const AuthScreen(initialRegistration: true),
+      AppRoutes.savedAccounts: (context) => const SavedAccountsScreen(),
       AppRoutes.clubs: (context) => const ClubsScreen(),
       AppRoutes.profile: (context) => const ProfileScreen(),
     },
@@ -109,14 +111,17 @@ class _HomeGate extends StatelessWidget {
       );
     }
     if (!session.signedIn) return const WelcomeScreen();
-    return switch (session.portal) {
-      PortalRole.student => const StudentHome(),
-      PortalRole.clubAdmin => const RoleHomeScreen(
-        portal: PortalRole.clubAdmin,
-      ),
-      PortalRole.studentAffairs => const RoleHomeScreen(
-        portal: PortalRole.studentAffairs,
-      ),
-    };
+    return KeyedSubtree(
+      key: ValueKey(session.profile!.id),
+      child: switch (session.portal) {
+        PortalRole.student => const StudentHome(),
+        PortalRole.clubAdmin => const RoleHomeScreen(
+          portal: PortalRole.clubAdmin,
+        ),
+        PortalRole.studentAffairs => const RoleHomeScreen(
+          portal: PortalRole.studentAffairs,
+        ),
+      },
+    );
   }
 }

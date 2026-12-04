@@ -42,7 +42,7 @@ class AcceptanceFixture {
     required String studentToken,
     required String affairsToken,
     required String name,
-    String category = 'Science',
+    String category = 'Tech',
   }) async {
     await api.saveClubRequest(studentToken, {
       'name': name,

@@ -6,8 +6,13 @@ import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ClubRequestsScreen extends StatefulWidget {
-  const ClubRequestsScreen({this.review = false, super.key});
+  const ClubRequestsScreen({
+    this.review = false,
+    this.openNewRequest = false,
+    super.key,
+  });
   final bool review;
+  final bool openNewRequest;
 
   @override
   State<ClubRequestsScreen> createState() => _ClubRequestsScreenState();
@@ -23,8 +28,16 @@ class _ClubRequestsScreenState extends State<ClubRequestsScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load(reset: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _load(reset: true);
+      if (mounted &&
+          widget.openNewRequest &&
+          !widget.review &&
+          _error == null &&
+          !_requests.any((request) => request.pending)) {
+        await _open(const ClubManagementForm());
+      }
     });
   }
 
@@ -125,7 +138,7 @@ class _ClubRequestsScreenState extends State<ClubRequestsScreen> {
             if (!signedIn)
               const Text('Sign in again to view requests.')
             else ...[
-              if (!widget.review)
+              if (!widget.review) ...[
                 FilledButton(
                   onPressed:
                       _busy || _requests.any((request) => request.pending)
@@ -133,6 +146,12 @@ class _ClubRequestsScreenState extends State<ClubRequestsScreen> {
                       : () => _open(const ClubManagementForm()),
                   child: const Text('Request a New Club'),
                 ),
+                if (_requests.any((request) => request.pending))
+                  const CampusFeedback(
+                    'Your current request is under review.',
+                    icon: Icons.hourglass_top_outlined,
+                  ),
+              ],
               if (_busy) const LinearProgressIndicator(),
               if (_error != null)
                 CampusFeedback(
@@ -164,6 +183,14 @@ class _ClubRequestsScreenState extends State<ClubRequestsScreen> {
                               .formatMediumDate(request.createdAt.toLocal()),
                         ),
                         Text(request.description),
+                        if (!widget.review && request.status == 'approved')
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: CampusFeedback(
+                              'Your club was published and you were assigned as its Club Admin. Open Profile to manage your club.',
+                              icon: Icons.check_circle_outline,
+                            ),
+                          ),
                         if (request.rejectionReason != null)
                           Text('Reason · ${request.rejectionReason}'),
                         if (request.pending)

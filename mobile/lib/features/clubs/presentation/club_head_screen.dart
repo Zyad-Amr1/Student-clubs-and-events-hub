@@ -191,7 +191,9 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
     final title = club == null ? 'Club Head requests' : club.name;
     return Scaffold(
       appBar: AppBar(
-        title: Text(club == null ? 'Club Head requests' : 'Apply as Club Head'),
+        title: Text(
+          club == null ? 'Club Head requests' : 'Club Head applications',
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -237,7 +239,7 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
                       if (_availability == 'open')
                         FilledButton(
                           onPressed: _submitting ? null : () => _apply(club),
-                          child: const Text('Apply as Club Head'),
+                          child: const Text('Apply for Club Head'),
                         ),
                       const SizedBox(height: 12),
                     ],

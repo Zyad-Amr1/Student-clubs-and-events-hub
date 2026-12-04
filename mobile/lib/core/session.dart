@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -17,7 +19,14 @@ abstract class PortalPreferenceStore {
   Future<void> writePortal(String portal);
 }
 
-class AndroidKeystoreTokenStore implements TokenStore, PortalPreferenceStore {
+/// The saved account collection and active account are written atomically.
+abstract class SavedAccountStore {
+  Future<String?> readAccounts();
+  Future<void> writeAccounts(String data);
+}
+
+class AndroidKeystoreTokenStore
+    implements TokenStore, PortalPreferenceStore, SavedAccountStore {
   const AndroidKeystoreTokenStore();
 
   static const MethodChannel _channel = MethodChannel(
@@ -44,6 +53,74 @@ class AndroidKeystoreTokenStore implements TokenStore, PortalPreferenceStore {
   Future<void> clear() async {
     await _channel.invokeMethod<void>('delete');
   }
+
+  @override
+  Future<String?> readAccounts() =>
+      _channel.invokeMethod<String>('readAccounts');
+
+  @override
+  Future<void> writeAccounts(String data) =>
+      _channel.invokeMethod<void>('writeAccounts', {'data': data});
+}
+
+class SavedAccount {
+  const SavedAccount({
+    required this.id,
+    required this.email,
+    required this.fullName,
+    required this.hasSession,
+  });
+
+  final String id;
+  final String email;
+  final String fullName;
+  final bool hasSession;
+}
+
+class _RememberedAccount {
+  const _RememberedAccount({
+    required this.id,
+    required this.email,
+    required this.fullName,
+    required this.portal,
+    this.token,
+  });
+
+  factory _RememberedAccount.fromJson(JsonObject data) => _RememberedAccount(
+    id: data['id'] as String,
+    email: data['email'] as String,
+    fullName: data['name'] as String,
+    portal: PortalRole.values.byName(data['portal'] as String),
+    token: data['token'] as String?,
+  );
+
+  final String id;
+  final String email;
+  final String fullName;
+  final PortalRole portal;
+  final String? token;
+
+  SavedAccount get public => SavedAccount(
+    id: id,
+    email: email,
+    fullName: fullName,
+    hasSession: token != null,
+  );
+
+  JsonObject toJson() => {
+    'id': id,
+    'email': email,
+    'name': fullName,
+    'portal': portal.name,
+    'token': token,
+  };
+
+  _RememberedAccount withoutSession() => _RememberedAccount(
+    id: id,
+    email: email,
+    fullName: fullName,
+    portal: portal,
+  );
 }
 
 class StudentSession extends ChangeNotifier {
@@ -59,6 +136,10 @@ class StudentSession extends ChangeNotifier {
   String? _restoreError;
   PortalRole _portal = PortalRole.student;
   List<ManagedClub> _managedClubs = const [];
+  Map<String, _RememberedAccount> _accounts = const {};
+  String? _persistedAccountId;
+  bool _usingAccountVault = false;
+  Future<void> _pendingChange = Future<void>.value();
 
   bool get ready => _ready;
   bool get busy => _busy;
@@ -67,6 +148,82 @@ class StudentSession extends ChangeNotifier {
   PortalRole get portal => _portal;
   List<ManagedClub> get managedClubs => List.unmodifiable(_managedClubs);
   String? get restoreError => _restoreError;
+  bool get supportsSavedAccounts => store is SavedAccountStore;
+  List<SavedAccount> get savedAccounts =>
+      _accounts.values.map((account) => account.public).toList(growable: false);
+
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final next = _pendingChange.then((_) => action());
+    _pendingChange = next.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return next;
+  }
+
+  Future<T> _changeSession<T>(Future<T> Function() action) async {
+    if (_busy) throw const ApiFailure('Another account action is in progress.');
+    _busy = true;
+    notifyListeners();
+    try {
+      return await _serialize(action);
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _writeAccounts(
+    Map<String, _RememberedAccount> accounts,
+    String? active,
+  ) async {
+    await (store as SavedAccountStore).writeAccounts(
+      jsonEncode({
+        'backend': api.baseUri.toString(),
+        'active': active,
+        'accounts': accounts.values.map((account) => account.toJson()).toList(),
+      }),
+    );
+    _accounts = accounts;
+    _persistedAccountId = active;
+    _usingAccountVault = true;
+  }
+
+  void _activate(
+    String token,
+    StudentProfile user,
+    PortalRole portal,
+    List<ManagedClub> clubs,
+  ) {
+    _token = token;
+    _profile = user;
+    _portal = portal;
+    _managedClubs = clubs;
+    _restoreError = null;
+  }
+
+  bool _authorizationLost(ApiFailure error) =>
+      error.statusCode == 401 || error.statusCode == 403;
+
+  Future<void> _restoreToken(
+    String token,
+    PortalRole? preferred, {
+    String? expectedId,
+    bool select = false,
+  }) async {
+    final user = await api.profile(token);
+    if (expectedId != null && user.id != expectedId) {
+      throw const ApiFailure('Please sign in again.', statusCode: 401);
+    }
+    final choice =
+        preferred ??
+        (user.accountType == 'student_affairs'
+            ? PortalRole.studentAffairs
+            : PortalRole.student);
+    final clubs = await _verifyPortal(token, user, choice);
+    if (select) await _writeAccounts(_accounts, expectedId);
+    _activate(token, user, choice, clubs);
+  }
 
   Future<List<ManagedClub>> _verifyPortal(
     String token,
@@ -109,36 +266,55 @@ class StudentSession extends ChangeNotifier {
     }
   }
 
-  Future<void> restore() async {
+  Future<void> restore() => _serialize(() async {
     _ready = false;
     _restoreError = null;
     notifyListeners();
     try {
-      final saved = await store.read();
-      if (saved != null && saved.isNotEmpty) {
-        try {
-          final user = await api.profile(saved);
-          final savedChoice = portalFromStorage(
-            store is PortalPreferenceStore
-                ? await (store as PortalPreferenceStore).readPortal()
-                : null,
-          );
-          final choice =
-              savedChoice ??
-              (user.accountType == 'student_affairs'
-                  ? PortalRole.studentAffairs
-                  : PortalRole.student);
-          final clubs = await _verifyPortal(saved, user, choice);
-          _token = saved;
-          _profile = user;
-          _portal = choice;
-          _managedClubs = clubs;
-        } on ApiFailure catch (error) {
-          if (error.statusCode == 401 || error.statusCode == 403) {
-            await _dropLocalSession();
-          } else {
-            _restoreError = error.message;
+      if (store case final SavedAccountStore accountsStore) {
+        final data = await accountsStore.readAccounts();
+        if (data != null) {
+          final vault = jsonDecode(data) as JsonObject;
+          _usingAccountVault = true;
+          if (vault['backend'] != api.baseUri.toString()) return;
+          _accounts = {
+            for (final record in vault['accounts'] as List<dynamic>)
+              (record as JsonObject)['id'] as String:
+                  _RememberedAccount.fromJson(record),
+          };
+          _persistedAccountId = vault['active'] as String?;
+          final active = _accounts[_persistedAccountId];
+          final token = active?.token;
+          if (active != null && token != null) {
+            try {
+              await _restoreToken(token, active.portal, expectedId: active.id);
+            } on ApiFailure catch (error) {
+              if (_authorizationLost(error)) {
+                await _dropLocalSession(accountId: active.id);
+              } else {
+                _restoreError = error.message;
+              }
+            }
           }
+          return;
+        }
+      }
+
+      // Preserve an existing, valid session when updating from older versions.
+      final saved = await store.read();
+      if (saved == null || saved.isEmpty) return;
+      final preferred = portalFromStorage(
+        store is PortalPreferenceStore
+            ? await (store as PortalPreferenceStore).readPortal()
+            : null,
+      );
+      try {
+        await _restoreToken(saved, preferred);
+      } on ApiFailure catch (error) {
+        if (_authorizationLost(error)) {
+          await _dropLocalSession();
+        } else {
+          _restoreError = error.message;
         }
       }
     } catch (_) {
@@ -147,50 +323,70 @@ class StudentSession extends ChangeNotifier {
       _ready = true;
       notifyListeners();
     }
-  }
+  });
 
   Future<void> signIn(
     String email,
     String password, {
     PortalRole? portal,
-  }) async {
-    _busy = true;
-    notifyListeners();
+    bool rememberAccount = false,
+  }) => _changeSession(() => _signIn(email, password, portal, rememberAccount));
+
+  Future<void> _signIn(
+    String email,
+    String password,
+    PortalRole? preferred,
+    bool rememberAccount,
+  ) async {
+    final previousToken = _token;
     String? token;
     try {
       token = await api.login(email.trim(), password);
       final user = await api.profile(token);
       final destination =
-          portal ??
+          preferred ??
+          (rememberAccount ? _accounts[user.id]?.portal : null) ??
           (user.accountType == 'student_affairs'
               ? PortalRole.studentAffairs
               : PortalRole.student);
       final clubs = await _verifyPortal(token, user, destination);
-      await store.write(token);
-      if (store is PortalPreferenceStore) {
-        await (store as PortalPreferenceStore).writePortal(destination.name);
-      }
-      _token = token;
-      _profile = user;
-      _portal = destination;
-      _managedClubs = clubs;
-    } catch (_) {
-      try {
-        await store.clear();
-      } catch (_) {
-        // Never keep an unauthorized local session even if storage is unavailable.
-      }
-      if (token != null) {
-        try {
-          await api.logout(token);
-        } catch (_) {
-          // Local authorization remains denied; remote revocation best effort.
+      final olderSavedToken = _accounts[user.id]?.token;
+      if (supportsSavedAccounts) {
+        final accounts = {..._accounts}..remove(user.id);
+        if (rememberAccount) {
+          accounts[user.id] = _RememberedAccount(
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            portal: destination,
+            token: token,
+          );
+        }
+        await _writeAccounts(accounts, rememberAccount ? user.id : null);
+      } else {
+        await store.write(token);
+        if (store is PortalPreferenceStore) {
+          await (store as PortalPreferenceStore).writePortal(destination.name);
         }
       }
+      _activate(token, user, destination, clubs);
+      for (final replaced in {previousToken, olderSavedToken}) {
+        if (replaced != null &&
+            replaced != token &&
+            !_accounts.values.any((account) => account.token == replaced)) {
+          await _revoke(replaced);
+        }
+      }
+    } catch (_) {
+      if (!supportsSavedAccounts && previousToken == null) {
+        try {
+          await store.clear();
+        } catch (_) {
+          // Keep the unauthorized profile out of memory if storage fails.
+        }
+      }
+      if (token != null) await _revoke(token);
       rethrow;
-    } finally {
-      _busy = false;
-      notifyListeners();
     }
   }
 
@@ -200,24 +396,59 @@ class StudentSession extends ChangeNotifier {
     required String universityId,
     required String password,
     required String confirmPassword,
-  }) async {
-    _busy = true;
-    notifyListeners();
+    bool rememberAccount = false,
+  }) => _changeSession(() async {
+    await api.register(
+      fullName: fullName.trim(),
+      email: email.trim(),
+      universityId: universityId.trim(),
+      password: password,
+      confirmPassword: confirmPassword,
+    );
+    await _signIn(email, password, null, rememberAccount);
+  });
+
+  /// Returns false when the account needs password authentication.
+  Future<bool> switchAccount(String id) => _changeSession(() async {
+    final account = _accounts[id];
+    final token = account?.token;
+    if (account == null || token == null) return false;
+    if (_profile?.id == id && _token == token) return true;
+    final previousToken = _token;
     try {
-      await api.register(
-        fullName: fullName.trim(),
-        email: email.trim(),
-        universityId: universityId.trim(),
-        password: password,
-        confirmPassword: confirmPassword,
-      );
-      // Registration returns a Student, NOT a JWT.
-      await signIn(email, password);
-    } finally {
-      _busy = false;
-      notifyListeners();
+      await _restoreToken(token, account.portal, expectedId: id, select: true);
+    } on ApiFailure catch (error) {
+      if (!_authorizationLost(error)) rethrow;
+      await _writeAccounts({
+        ..._accounts,
+        id: account.withoutSession(),
+      }, _persistedAccountId == id ? null : _persistedAccountId);
+      return false;
     }
-  }
+    if (previousToken != null &&
+        !_accounts.values.any((saved) => saved.token == previousToken)) {
+      await _revoke(previousToken);
+    }
+    return true;
+  });
+
+  Future<void> removeSavedAccount(String id) => _changeSession(() async {
+    final account = _accounts[id];
+    if (account == null) return;
+    final active = _profile?.id == id;
+    final token = active ? _token ?? account.token : account.token;
+    if (active) _resetIdentity();
+    final remaining = {..._accounts}..remove(id);
+    bool storageFailed = false;
+    try {
+      await _writeAccounts(remaining, active ? null : _persistedAccountId);
+    } catch (_) {
+      _accounts = remaining;
+      storageFailed = true;
+    }
+    final revoked = token == null || await _revoke(token);
+    _verifySignOut(storageFailed, revoked);
+  });
 
   Future<T> authenticated<T>(Future<T> Function(String token) call) async {
     final token = _token;
@@ -227,17 +458,21 @@ class StudentSession extends ChangeNotifier {
     try {
       return await call(token);
     } on ApiFailure catch (error) {
-      if (error.statusCode == 401 || error.statusCode == 403) {
-        await _dropLocalSession();
+      if (_authorizationLost(error)) {
+        await _serialize(() async {
+          if (_token == token) await _dropLocalSession();
+        });
       }
       rethrow;
     }
   }
 
   Future<void> refreshPortalAccess() async {
+    final currentPortal = _portal;
     await authenticated((token) async {
       final user = await api.profile(token);
-      final clubs = await _verifyPortal(token, user, _portal);
+      final clubs = await _verifyPortal(token, user, currentPortal);
+      if (_token != token || _portal != currentPortal) return;
       _profile = user;
       _managedClubs = clubs;
       notifyListeners();
@@ -245,83 +480,115 @@ class StudentSession extends ChangeNotifier {
   }
 
   Future<void> updateProfile(JsonObject data) async {
-    final profile = await authenticated(
-      (token) => api.updateProfile(token, data),
-    );
-    if (!signedIn || _profile?.id != profile.id) return;
-    _profile = profile;
-    notifyListeners();
+    await authenticated((token) async {
+      final profile = await api.updateProfile(token, data);
+      if (_token != token || _profile?.id != profile.id) return;
+      _profile = profile;
+      notifyListeners();
+    });
   }
 
-  Future<void> switchStudentMode(PortalRole target) async {
-    if (_profile?.accountType != 'student' ||
+  Future<void> switchStudentMode(PortalRole target) => _changeSession(() async {
+    final user = _profile;
+    final token = _token;
+    if (user == null ||
+        token == null ||
+        user.accountType != 'student' ||
         target == PortalRole.studentAffairs) {
       throw const ApiFailure('Student account required.');
     }
-    await authenticated((token) async {
-      final clubs = target == PortalRole.clubAdmin
+    late final List<ManagedClub> clubs;
+    try {
+      clubs = target == PortalRole.clubAdmin
           ? await api.myManagedClubs(token)
-          : <ManagedClub>[];
-      if (target == PortalRole.clubAdmin && clubs.isEmpty) return;
-      if (_token != token) return;
-      if (store is PortalPreferenceStore) {
-        await (store as PortalPreferenceStore).writePortal(target.name);
-      }
-      if (_token != token) return;
-      _managedClubs = clubs;
-      _portal = target;
-      notifyListeners();
-    });
-    if (_portal != target) {
+          : const [];
+    } on ApiFailure catch (error) {
+      if (_authorizationLost(error)) await _dropLocalSession();
+      rethrow;
+    }
+    if (target == PortalRole.clubAdmin && clubs.isEmpty) {
       throw const ApiFailure('No active club administrator assignment.');
     }
-  }
+    if (_persistedAccountId == user.id) {
+      await _writeAccounts({
+        ..._accounts,
+        user.id: _RememberedAccount(
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          portal: target,
+          token: token,
+        ),
+      }, user.id);
+    } else if (!_usingAccountVault && store is PortalPreferenceStore) {
+      await (store as PortalPreferenceStore).writePortal(target.name);
+    }
+    _managedClubs = clubs;
+    _portal = target;
+  });
 
-  Future<void> _dropLocalSession() async {
+  void _resetIdentity() {
     _token = null;
     _profile = null;
     _portal = PortalRole.student;
     _managedClubs = const [];
+  }
+
+  Future<void> _dropLocalSession({String? accountId}) async {
+    final id = accountId ?? _profile?.id;
+    _resetIdentity();
     try {
-      await store.clear();
+      if (_usingAccountVault) {
+        final entry = _accounts[id];
+        final accounts = {..._accounts};
+        if (entry != null) accounts[entry.id] = entry.withoutSession();
+        _accounts = accounts;
+        _persistedAccountId = null;
+        await _writeAccounts(accounts, null);
+      } else {
+        await store.clear();
+      }
     } finally {
       notifyListeners();
     }
   }
 
-  Future<void> logout() async {
-    final previousToken = _token;
-    bool storageFailed = false;
-    bool revocationFailed = false;
-
-    // First invalidate the *in-memory* identity, whether secure storage works
-    // or not. Never keep a locally privileged session after sign-out.
+  Future<bool> _revoke(String token) async {
     try {
-      await _dropLocalSession();
+      await api.logout(token);
+      return true;
+    } on ApiFailure catch (error) {
+      return error.statusCode == 401;
     } catch (_) {
-      storageFailed = true;
+      return false;
     }
+  }
 
-    // Revocation must always be attempted, even if Android Keystore throws.
-    if (previousToken != null) {
-      try {
-        await api.logout(previousToken);
-      } catch (_) {
-        revocationFailed = true;
-      }
-    }
-
+  void _verifySignOut(bool storageFailed, bool revoked) {
     if (storageFailed) {
       throw const ApiFailure(
         'Secure sign-out is incomplete: saved credentials could not be '
         'removed. Clear the application data before using this device again.',
       );
     }
-    if (revocationFailed) {
+    if (!revoked) {
       throw const ApiFailure(
         'Signed out on this device, but server revocation could not be '
         'confirmed. The server session may remain active until expiry.',
       );
     }
   }
+
+  Future<void> logout() => _changeSession(() async {
+    final token = _token;
+    bool storageFailed = false;
+    try {
+      await _dropLocalSession();
+    } catch (_) {
+      storageFailed = true;
+    }
+    // A secure storage failure must never skip the server revocation attempt.
+    final revoked = token == null || await _revoke(token);
+    _verifySignOut(storageFailed, revoked);
+  });
 }

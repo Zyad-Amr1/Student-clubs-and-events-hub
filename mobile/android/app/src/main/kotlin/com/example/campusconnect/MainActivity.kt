@@ -53,6 +53,17 @@ class MainActivity : FlutterActivity() {
                 try {
                     when (call.method) {
                         "read" -> result.success(readToken())
+                        "readAccounts" -> result.success(readEncrypted("accounts"))
+                        "writeAccounts" -> {
+                            val data = call.argument<String>("data")
+                            require(!data.isNullOrEmpty())
+                            check(preferences.edit()
+                                .putString("accounts", encrypt(data))
+                                .remove("blob")
+                                .remove("portal")
+                                .commit())
+                            result.success(null)
+                        }
                         "readPortal" -> result.success(preferences.getString("portal", null))
                         "writePortal" -> {
                             val portal = call.argument<String>("portal")
@@ -73,7 +84,8 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                         "delete" -> {
-                            preferences.edit().remove("blob").remove("portal").apply()
+                            check(preferences.edit().remove("blob").remove("portal")
+                                .remove("accounts").commit())
                             result.success(null)
                         }
                         else -> result.notImplemented()
@@ -133,15 +145,20 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun writeToken(token: String) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        val packed = cipher.iv + encrypted
-        preferences.edit().putString("blob", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        check(preferences.edit().putString("blob", encrypt(token)).commit())
     }
 
-    private fun readToken(): String? {
-        val packed = preferences.getString("blob", null) ?: return null
+    private fun encrypt(value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun readToken(): String? = readEncrypted("blob")
+
+    private fun readEncrypted(field: String): String? {
+        val packed = preferences.getString(field, null) ?: return null
         return try {
             val bytes = Base64.decode(packed, Base64.DEFAULT)
             if (bytes.size <= 12) throw IllegalArgumentException("Invalid encrypted data")
@@ -150,7 +167,7 @@ class MainActivity : FlutterActivity() {
             String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
         } catch (_: Exception) {
             // Android KeyStore keys cannot be restored from a different device.
-            preferences.edit().remove("blob").apply()
+            check(preferences.edit().remove(field).commit())
             null
         }
     }

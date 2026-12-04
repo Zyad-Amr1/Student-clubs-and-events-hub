@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from app.auth.tokens import utcnow
 from app.clubs.schemas import ClubSummary
 from app.database import get_db
 from app.images import MAX_IMAGE_BASE64, normalized_image
+from app.input_text import validate_text
 from app.models.club import Club, ClubApprovalStatus
 from app.models.club_administrator import ClubAdministrator
 from app.models.club_request import ClubRequest
@@ -25,6 +26,7 @@ Affairs = Annotated[AuthenticatedIdentity, Depends(require_roles(AccountType.STU
 DB = Annotated[Session, Depends(get_db)]
 Page = Annotated[int, Query(ge=1, le=10000)]
 PAGE_SIZE = 20
+CLUB_CATEGORIES = ("Tech", "Engineering", "Arts", "Sports")
 
 
 class ClubContent(BaseModel):
@@ -34,21 +36,21 @@ class ClubContent(BaseModel):
     category: str = Field(min_length=1, max_length=80)
     logo_base64: str | None = Field(default=None, max_length=MAX_IMAGE_BASE64)
 
-    @field_validator("description", "category")
+    @field_validator("description", "category", mode="before")
     @classmethod
-    def reject_null_byte(cls, value):
-        if "\x00" in value:
-            raise ValueError("Text contains an invalid character.")
-        return value
+    def validate_content(cls, value: object, info: ValidationInfo) -> object:
+        if not isinstance(value, str):
+            return value
+        return validate_text(value, info.field_name.capitalize(), multiline=info.field_name == "description")
 
 
 class ClubProposal(ClubContent):
     name: str = Field(min_length=1, max_length=120)
 
-    @field_validator("name")
+    @field_validator("name", mode="before")
     @classmethod
     def normalize_name(cls, value):
-        return " ".join(cls.reject_null_byte(value).split())
+        return " ".join(validate_text(value, "Club name").split()) if isinstance(value, str) else value
 
 
 class ClubDecision(BaseModel):
@@ -63,8 +65,8 @@ class ClubDecision(BaseModel):
             raise ValueError("Enter a reason the student can see.")
         if self.decision == "approve" and self.reason is not None:
             raise ValueError("A reason is only accepted for rejection.")
-        if self.reason is not None and "\x00" in self.reason:
-            raise ValueError("Reason contains an invalid character.")
+        if self.reason is not None:
+            validate_text(self.reason, "Reason", multiline=True)
         return self
 
 
@@ -125,6 +127,8 @@ def _ensure_name(db: Session, name: str, current_id: UUID | None = None) -> str:
 
 
 def _apply_content(target: Club | ClubRequest, data: ClubContent) -> None:
+    if data.category != target.category and data.category not in CLUB_CATEGORIES:
+        raise HTTPException(422, "Choose a category: Tech, Engineering, Arts, or Sports.")
     if "logo_base64" in data.model_fields_set:
         try:
             target.logo_url = normalized_image(data.logo_base64) if data.logo_base64 is not None else None

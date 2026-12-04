@@ -1,3 +1,4 @@
+import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:flutter/services.dart';
@@ -77,6 +78,18 @@ class WelcomeScreen extends StatelessWidget {
                               ),
                               child: const Text('Create Account'),
                             ),
+                            if (StudentSessionScope.of(context)
+                                .savedAccounts
+                                .isNotEmpty)
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(context)
+                                        .pushNamed(AppRoutes.savedAccounts),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: const Text('Saved accounts'),
+                              ),
                           ],
                         ),
                       ),

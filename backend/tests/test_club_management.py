@@ -14,7 +14,7 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     student, other, affairs = headers["student"], headers["owner"], headers["affairs"]
     my = "/api/v1/me/club-requests"
     review = "/api/v1/student-affairs/club-requests"
-    data = {"name": "  Demo   Space Society ", "description": "Astronomy", "category": "Academic"}
+    data = {"name": "  Demo   Space Society ", "description": "Astronomy", "category": "Tech"}
     assert draft_client.post(my, json=data).status_code == 401
     request = draft_client.post(my, headers=student, json=data)
     assert request.status_code == 201, request.text
@@ -38,7 +38,14 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     approved = draft_client.post(decision, headers=affairs, json={"decision": "approve"})
     assert approved.status_code == 200, approved.text
     club_id = approved.json()["club_id"]
-    assert draft_client.get(f"/api/v1/clubs/{club_id}", headers=other).status_code == 200
+    details = draft_client.get(f"/api/v1/clubs/{club_id}", headers=other)
+    assert details.status_code == 200
+    assert details.json()["club_head_availability"] == "occupied"
+    assert details.json()["club_head"] == {
+        "full_name": "Synthetic Regular Student", "profile_picture_url": None,
+    }
+    tech_clubs = draft_client.get("/api/v1/clubs?category=Tech", headers=other).json()["clubs"]
+    assert club_id in {club["id"] for club in tech_clubs}
     assert draft_client.get("/api/v1/auth/me/managed-clubs", headers=student).json()["clubs"] == [
         {"id": club_id, "name": "Demo Space Society", "is_active": True, "archive_reason": None}
     ]
@@ -47,7 +54,7 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     assert draft_client.post(f"{own_path}/withdraw", headers=student).status_code == 409
 
     published = f"/api/v1/club-admin/clubs/{club_id}/profile"
-    profile = {"description": "Updated club details", "category": "Science"}
+    profile = {"description": "Updated club details", "category": "Engineering"}
     assert draft_client.put(published, headers=other, json=profile).status_code == 404
     assert draft_client.put(published, headers=student, json={**profile, "name": "Rename"}).status_code == 422
     updated = draft_client.put(published, headers=student, json=profile)
@@ -64,6 +71,29 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     history = draft_client.get(my, headers=student).json()["requests"]
     assert [row["status"] for row in history] == ["rejected", "approved"]
     assert history[0]["rejection_reason"] == "Existing activity overlaps."
+
+
+def test_canonical_category_and_legacy_profile_retention(draft_client, draft_test_engine, scenario):
+    from test_event_creation import grant_admin
+
+    headers, ids = scenario["headers"], scenario["ids"]
+    grant_admin(draft_test_engine, ids["club"], ids["owner"])
+    body = {"name": "Legacy Category Example", "description": "Test", "category": "tech"}
+    invalid = draft_client.post("/api/v1/me/club-requests", headers=headers["student"], json=body)
+    assert invalid.status_code == 422
+    assert draft_client.get("/api/v1/me/club-requests", headers=headers["student"]).json()["requests"] == []
+
+    path = f"/api/v1/club-admin/clubs/{ids['club']}/profile"
+    retain = draft_client.put(path, headers=headers["owner"], json={
+        "description": "وصف النادي\nRobotics, art & science.",
+        "category": "Academic",
+    })
+    assert retain.status_code == 200
+    assert retain.json()["category"] == "Academic"
+    wrong = draft_client.put(path, headers=headers["owner"], json={
+        "description": "Other", "category": "Technology",
+    })
+    assert wrong.status_code == 422
 
 
 def test_approval_and_withdrawal_have_one_winner(draft_client, scenario):

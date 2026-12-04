@@ -180,6 +180,7 @@ def test_authorized_club_admin_creates_draft_and_public_browse_hides_it(
     assert set(body) == {
         "id", "club_id", "title", "description", "venue", "starts_at", "ends_at",
         "seat_capacity", "approval_status", "is_published", "created_at", "updated_at",
+        "cancelled_at",
     }
     assert body["club_id"] == str(ids["club"])
     assert body["title"] == "Engineering Workshop"
@@ -187,6 +188,7 @@ def test_authorized_club_admin_creates_draft_and_public_browse_hides_it(
     assert body["venue"] == "Engineering Hall"
     assert body["approval_status"] == "draft"
     assert body["is_published"] is False
+    assert body["cancelled_at"] is None
     with Session(draft_test_engine) as session:
         stored = session.execute(
             text("SELECT club_id, approval_status, is_published, seat_capacity FROM events WHERE id=:id"),
@@ -204,6 +206,36 @@ def test_authorized_club_admin_creates_draft_and_public_browse_hides_it(
     assert details.json()["total"] == 0
 
 
+@pytest.mark.parametrize("field", ["title", "description", "venue"])
+def test_pasted_null_rejected_and_corrected_retry_creates_one_draft(
+    draft_client, draft_test_engine, scenario, field,
+):
+    ids, headers = scenario["ids"], scenario["headers"]["owner"]
+    grant_admin(draft_test_engine, ids["club"], ids["owner"])
+    data = payload()
+    data.update(
+        title="Robotics & AI Workshop",
+        description="مختبر الروبوتات\nBuild, test & demo.",
+        venue="Engineering lab",
+        seat_capacity=40,
+    )
+    invalid = {**data, field: data[field] + "\x00"}
+    for _ in range(2):
+        response = post_event(draft_client, ids["club"], invalid, headers)
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", field]
+        assert "input" not in response.json()["detail"][0]
+    with draft_test_engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM events")) == 0
+
+    created = post_event(draft_client, ids["club"], data, headers)
+    assert created.status_code == 201, created.text
+    for key in ("title", "description", "venue"):
+        assert created.json()[key] == data[key]
+    with draft_test_engine.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM events")) == 1
+
+
 def test_cannot_create_for_another_club(draft_client, draft_test_engine, scenario):
     ids = scenario["ids"]
     grant_admin(draft_test_engine, ids["club"], ids["owner"])
@@ -213,6 +245,44 @@ def test_cannot_create_for_another_club(draft_client, draft_test_engine, scenari
     assert response.status_code == 404
     with draft_test_engine.connect() as connection:
         assert connection.scalar(text("SELECT count(*) FROM events")) == 0
+
+
+def test_draft_to_published_reservation_and_waitlist(draft_client, draft_test_engine, scenario):
+    ids, headers = scenario["ids"], scenario["headers"]
+    grant_admin(draft_test_engine, ids["club"], ids["owner"])
+    path = f"/api/v1/clubs/{ids['club']}/events"
+    created = draft_client.post(path, json={**payload(), "seat_capacity": 1}, headers=headers["owner"])
+    assert created.status_code == 201, created.text
+    event_id = created.json()["id"]
+
+    managed = draft_client.get(path, headers=headers["owner"]).json()
+    assert [(row["id"], row["approval_status"]) for row in managed["events"]] == [(event_id, "draft")]
+    assert draft_client.get(path, headers=headers["student"]).status_code == 404
+    assert draft_client.get(path, headers=headers["affairs"]).status_code == 403
+
+    submitted = draft_client.post(f"{path}/{event_id}/submit", headers=headers["owner"])
+    assert submitted.json()["approval_status"] == "pending"
+    approved = draft_client.post(
+        f"/api/v1/student-affairs/events/{event_id}/review",
+        headers=headers["affairs"], json={"decision": "approve"},
+    )
+    assert approved.json()["approval_status"] == "approved"
+    assert approved.json()["is_published"] is True
+    public = draft_client.get(f"/api/v1/clubs/{ids['club']}", headers=headers["student"]).json()
+    assert [row["id"] for row in public["events"]] == [event_id]
+
+    reservation = f"/api/v1/events/{event_id}/reservations"
+    first = draft_client.post(reservation, headers=headers["student"])
+    assert first.json()["status"] == "confirmed"
+    second = draft_client.post(reservation, headers=headers["owner"])
+    assert second.json()["status"] == "waitlisted"
+    assert second.json()["waitlist_position"] == 1
+    calendar = "/api/v1/me/reservations"
+    assert draft_client.get(calendar, headers=headers["owner"]).json()["reservations"][0]["status"] == "waitlisted"
+    cancelled = draft_client.delete(reservation, headers=headers["student"])
+    assert cancelled.status_code == 204
+    promoted = draft_client.get(calendar, headers=headers["owner"]).json()["reservations"][0]
+    assert (promoted["event_id"], promoted["status"], promoted["waitlist_position"]) == (event_id, "confirmed", None)
 
 
 def test_ordinary_student_cannot_create_event(draft_client, draft_test_engine, scenario):

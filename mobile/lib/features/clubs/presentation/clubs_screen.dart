@@ -4,7 +4,9 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/club_categories.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
+import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ClubsScreen extends StatefulWidget {
@@ -173,7 +175,24 @@ class _ClubsScreenState extends State<ClubsScreen> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                  child: _DiscoveryBanner(onExplore: _searchFocus.requestFocus),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _DiscoveryBanner(onExplore: _searchFocus.requestFocus),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const ValueKey('clubs-request-new-club'),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Request a New Club'),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const ClubRequestsScreen(openNewRequest: true),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -248,7 +267,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
                       maxLength: 80,
                       onChanged: (_) => _criteriaChanged(),
                       decoration: const InputDecoration(
-                        labelText: 'Category',
+                        labelText: 'Category (exact name)',
                         prefixIcon: Icon(Icons.filter_list),
                         counterText: '',
                         isDense: true,
@@ -369,10 +388,8 @@ class _ClubsScreenState extends State<ClubsScreen> {
   Widget _buildCategoryChips() {
     final categories = [
       ('All Clubs', '', Icons.grid_view_rounded),
-      ('Tech', 'Tech', Icons.code_rounded),
-      ('Engineering', 'Engineering', Icons.settings_suggest_rounded),
-      ('Arts', 'Arts', Icons.palette_outlined),
-      ('Sports', 'Sports', Icons.sports_basketball_outlined),
+      for (final category in clubCategories)
+        (category, category, categoryIcon(category)),
     ];
     return SizedBox(
       height: 48,

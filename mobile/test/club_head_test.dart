@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_head_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,53 @@ import 'api_client_test.dart';
 import 'interview_lifecycle_test.dart' show launch;
 
 void main() {
+  for (final availability in ['occupied', 'pending', 'vacant']) {
+    testWidgets('Public club shows the $availability Club Head state', (
+      tester,
+    ) async {
+      final transport = FakeApiTransport((call) {
+        switch (call.uri.path) {
+          case '/api/v1/auth/me':
+            return ok(profileJson);
+          case '/api/v1/clubs/$clubId/gallery':
+            return ok({'photos': []});
+          case '/api/v1/clubs/$clubId':
+            return ok({
+              'club': clubJson,
+              'events': [],
+              'total': 0,
+              'club_head_availability': availability,
+              'club_head': availability == 'occupied'
+                  ? {
+                      'full_name': 'Founder Example',
+                      'profile_picture_url': null,
+                    }
+                  : null,
+            });
+          default:
+            fail('Unexpected request: ${call.method} ${call.uri.path}');
+        }
+      });
+      await launch(
+        tester,
+        ClubDetailsScreen(club: CampusClub.fromJson(clubJson)),
+        transport,
+      );
+      final apply = find.byKey(const ValueKey('apply-club-head'));
+      expect(apply, availability == 'vacant' ? findsOneWidget : findsNothing);
+      if (availability == 'occupied') {
+        expect(find.text('Founder Example'), findsOneWidget);
+        expect(find.text('Club Head'), findsOneWidget);
+      }
+      if (availability == 'pending') {
+        expect(
+          find.text('A Club Head application is under review.'),
+          findsOneWidget,
+        );
+      }
+    });
+  }
+
   testWidgets(
     'Student applies and sees the locked vacancy and pending request',
     (tester) async {
@@ -41,7 +89,9 @@ void main() {
         transport,
       );
       expect(find.text('Open'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Apply as Club Head'));
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Apply for Club Head'),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Submit request'));
       await tester.pumpAndSettle();

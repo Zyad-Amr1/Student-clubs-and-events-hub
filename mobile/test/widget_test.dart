@@ -202,6 +202,7 @@ void main() {
     expect(find.text('Mock Campus Engineering Club'), findsOneWidget);
     await tester.tap(find.text('Mock Campus Engineering Club'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Published Event From API'), 120);
     expect(find.text('Published Event From API'), findsOneWidget);
     expect(
       find.text('No upcoming published events for this club.'),
@@ -245,7 +246,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _login(tester);
-    expect(find.text('Database unavailable'), findsOneWidget);
+    expect(
+      find.text('CampusConnect could not complete the request. Try again.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('retry-clubs')), findsOneWidget);
   });
 

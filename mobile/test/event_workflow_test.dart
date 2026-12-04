@@ -45,6 +45,7 @@ class WorkflowTransport implements ApiTransport {
   final List<String> methods = [];
   bool denyReview = false;
   bool queueEmpty = false;
+  bool draftSubmitted = false;
 
   Map<String, dynamic> event([String state = 'draft']) => {
     'id': eventId,
@@ -104,7 +105,29 @@ class WorkflowTransport implements ApiTransport {
     if (uri.path == '/api/v1/clubs/$clubId/events' && method == 'POST') {
       return ApiReply(201, jsonEncode(event()));
     }
+    if (uri.path == '/api/v1/clubs/$clubId/events' && method == 'GET') {
+      return ApiReply(
+        200,
+        jsonEncode({
+          'events': [
+            event(draftSubmitted ? 'pending' : 'draft'),
+            {
+              ...event('approved'),
+              'id': 'published-event',
+              'title': 'Published event',
+            },
+            {
+              ...event('rejected'),
+              'id': 'declined-event',
+              'title': 'Declined event',
+            },
+          ],
+          'total': 3,
+        }),
+      );
+    }
     if (uri.path == '/api/v1/clubs/$clubId/events/$eventId/submit') {
+      draftSubmitted = true;
       return ApiReply(200, jsonEncode(event('pending')));
     }
     if (uri.path == '/api/v1/student-affairs/events/$eventId/review') {
@@ -222,15 +245,46 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Robotics Club'), findsOneWidget);
-    await tester.tap(find.text('Robotics Club'));
+    await tester.tap(find.byKey(const ValueKey('create-event-$clubId')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('draft-title')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('create-draft')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-draft')));
     await tester.pumpAndSettle();
-    expect(find.text('Required field'), findsWidgets);
+    expect(find.text('Enter Event title.'), findsOneWidget);
     expect(transport.calls, isNot(contains('/api/v1/clubs/$clubId/events')));
+  });
+
+  testWidgets('Manage Events shows persisted states and submits a draft', (
+    tester,
+  ) async {
+    final transport = WorkflowTransport(role: 'student');
+    await tester.pumpWidget(
+      CampusConnectApp(
+        api: workflowApi(transport),
+        tokenStore: WorkflowStore(portal: 'clubAdmin'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage Events'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI Workshop'), findsOneWidget);
+    expect(find.text('Draft'), findsOneWidget);
+    expect(find.text('Approved · Published'), findsOneWidget);
+    final rejected = find.text('Rejected');
+    await tester.scrollUntilVisible(rejected, 200);
+    expect(rejected, findsOneWidget);
+    final submit = find.text('Submit for Review');
+    await tester.scrollUntilVisible(submit, -200);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Pending review'), findsOneWidget);
+    expect(find.text('Submit for Review'), findsNothing);
+    expect(
+      transport.calls,
+      contains('/api/v1/clubs/$clubId/events/$eventId/submit'),
+    );
   });
 
   testWidgets('Affairs sees pending queue and approves through backend', (
@@ -297,7 +351,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Robotics Club'));
+    final openForm = find.byKey(const ValueKey('create-event-$clubId'));
+    await tester.ensureVisible(openForm);
+    await tester.tap(openForm);
     await tester.pumpAndSettle();
 
     final fields = {

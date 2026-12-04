@@ -1,12 +1,21 @@
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
+import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/input_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, this.initialRegistration = false});
+  const AuthScreen({
+    super.key,
+    this.initialRegistration = false,
+    this.savedEmail,
+    this.sessionExpired = false,
+  });
 
   final bool initialRegistration;
+  final String? savedEmail;
+  final bool sessionExpired;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -15,12 +24,13 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.savedEmail);
   final _universityId = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
 
   late bool _register = widget.initialRegistration;
+  late bool _rememberAccount = widget.savedEmail != null;
   bool _submitting = false;
   String? _error;
 
@@ -52,9 +62,14 @@ class _AuthScreenState extends State<AuthScreen> {
           universityId: _universityId.text,
           password: _password.text,
           confirmPassword: _confirmation.text,
+          rememberAccount: _rememberAccount,
         );
       } else {
-        await session.signIn(_email.text, _password.text);
+        await session.signIn(
+          _email.text,
+          _password.text,
+          rememberAccount: _rememberAccount,
+        );
       }
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -95,6 +110,15 @@ class _AuthScreenState extends State<AuthScreen> {
                     branded: true,
                   ),
                   const SizedBox(height: 20),
+                  if (widget.sessionExpired &&
+                      !_register &&
+                      _error == null) ...[
+                    const CampusFeedback(
+                      'Your session expired or was revoked. Enter your password to continue.',
+                      icon: Icons.lock_outline,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (_register) ...[
                     TextFormField(
                       key: const ValueKey('register-name'),
@@ -105,8 +129,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                       validator: (value) {
-                        final required = _required(value);
-                        if (required != null) return required;
+                        final error = validateInputText(value, 'full name');
+                        if (error != null) return error;
                         return value!.trim().length < 2
                             ? 'Enter your full name'
                             : null;
@@ -124,8 +148,11 @@ class _AuthScreenState extends State<AuthScreen> {
                       prefixIcon: Icon(Icons.mail_outline_rounded),
                     ),
                     validator: (value) {
-                      final required = _required(value);
-                      if (required != null) return required;
+                      final error = validateInputText(
+                        value,
+                        'university email',
+                      );
+                      if (error != null) return error;
                       return !value!.contains('@')
                           ? 'Enter a valid email'
                           : null;
@@ -140,7 +167,8 @@ class _AuthScreenState extends State<AuthScreen> {
                         labelText: 'University ID',
                         prefixIcon: Icon(Icons.badge_outlined),
                       ),
-                      validator: _required,
+                      validator: (value) =>
+                          validateInputText(value, 'university ID'),
                     ),
                     const SizedBox(height: 12),
                   ],
@@ -194,6 +222,19 @@ class _AuthScreenState extends State<AuthScreen> {
                       icon: Icons.error_outline,
                     ),
                   ],
+                  if (StudentSessionScope.of(context).supportsSavedAccounts)
+                    CheckboxListTile(
+                      key: const ValueKey('remember-account'),
+                      title: const Text('Remember this account on this device'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      value: _rememberAccount,
+                      onChanged: _submitting
+                          ? null
+                          : (value) => setState(
+                              () => _rememberAccount = value ?? false,
+                            ),
+                    ),
                   const SizedBox(height: 24),
                   FilledButton(
                     key: const ValueKey('auth-submit'),
@@ -222,6 +263,17 @@ class _AuthScreenState extends State<AuthScreen> {
                           : 'New student? Create an account',
                     ),
                   ),
+                  if (!_register &&
+                      widget.savedEmail == null &&
+                      StudentSessionScope.of(context).savedAccounts.isNotEmpty)
+                    TextButton(
+                      onPressed: _submitting
+                          ? null
+                          : () =>
+                                Navigator.of(context)
+                                    .pushNamed(AppRoutes.savedAccounts),
+                      child: const Text('Use a saved account'),
+                    ),
                 ],
               ),
             ),

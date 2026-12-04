@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/features/clubs/presentation/club_management_form.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api_client_test.dart';
+import 'interview_lifecycle_test.dart' show launch;
 
 void main() {
   testWidgets('Student sees club cancellation and archive reasons in notices', (
@@ -76,7 +78,7 @@ void main() {
           expect(fields, {
             'name': 'Space Club',
             'description': 'Stargazing',
-            'category': 'Science',
+            'category': 'Tech',
           });
           requests.add({
             ...fields,
@@ -113,21 +115,106 @@ void main() {
     for (final entry in {
       'Club name': 'Space Club',
       'Description': 'Stargazing',
-      'Category': 'Science',
     }.entries) {
       await tester.enterText(
         find.widgetWithText(TextFormField, entry.key),
         entry.value,
       );
     }
+    final dropdown = find.byKey(const ValueKey('club-category-choice'));
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tech').last);
+    await tester.pumpAndSettle();
     final submit = find.text('Submit request');
     await tester.ensureVisible(submit);
     await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text('Space Club'), findsOneWidget);
-    expect(find.text('Pending · Science'), findsOneWidget);
+    expect(find.text('Pending · Tech'), findsOneWidget);
     expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Withdraw'), findsOneWidget);
+  });
+
+  testWidgets('Clubs opens the same request form with canonical categories', (
+    tester,
+  ) async {
+    final transport = FakeApiTransport((call) {
+      switch (call.uri.path) {
+        case '/api/v1/auth/me':
+          return ok(profileJson);
+        case '/api/v1/clubs':
+          return ok({'clubs': [], 'page': 1, 'page_size': 20, 'total': 0});
+        case '/api/v1/auth/me/managed-clubs':
+          return ok({'clubs': []});
+        case '/api/v1/me/club-requests':
+          return ok({'requests': [], 'has_more': false});
+        default:
+          fail('Unexpected request: ${call.method} ${call.uri.path}');
+      }
+    });
+    await tester.pumpWidget(
+      CampusConnectApp(
+        api: CampusApi(transport: transport),
+        tokenStore: MemoryTokenStore()..token = 'student-test-token',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clubs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('clubs-request-new-club')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ClubManagementForm), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('club-category-choice')));
+    await tester.pumpAndSettle();
+    for (final category in ['Tech', 'Engineering', 'Arts', 'Sports']) {
+      expect(find.text(category), findsOneWidget);
+    }
+  });
+
+  testWidgets('Editing a profile preserves its legacy category as entered', (
+    tester,
+  ) async {
+    final transport = FakeApiTransport((call) {
+      if (call.uri.path == '/api/v1/auth/me') return ok(profileJson);
+      expect(call.method, 'PUT');
+      expect(call.uri.path, '/api/v1/club-admin/clubs/$clubId/profile');
+      expect(jsonDecode(call.body!), {
+        'description': 'Built by student makers',
+        'category': 'Legacy Science',
+      });
+      return ok(clubJson);
+    });
+    await launch(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<bool>(
+                builder: (_) => ClubManagementForm(
+                  club: CampusClub.fromJson({
+                    ...clubJson,
+                    'category': 'Legacy Science',
+                  }),
+                ),
+              ),
+            ),
+            child: const Text('Open club editor'),
+          ),
+        ),
+      ),
+      transport,
+    );
+    await tester.tap(find.text('Open club editor'));
+    await tester.pumpAndSettle();
+    expect(find.text('Legacy Science'), findsOneWidget);
+    final save = find.text('Save changes');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(transport.calls.where((call) => call.method == 'PUT'), hasLength(1));
   });
 }

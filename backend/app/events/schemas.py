@@ -3,7 +3,9 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+
+from app.input_text import validate_text
 
 from app.models.event import EventApprovalStatus
 
@@ -17,6 +19,14 @@ class DraftEventCreate(BaseModel):
     starts_at: datetime
     ends_at: datetime | None = None
     seat_capacity: int = Field(strict=True, ge=1, le=100_000)
+
+    @field_validator("title", "description", "venue", mode="before")
+    @classmethod
+    def validate_event_text(cls, value: object, info: ValidationInfo) -> object:
+        if not isinstance(value, str):
+            return value
+        labels = {"title": "Event title", "description": "Description", "venue": "Venue"}
+        return validate_text(value, labels[info.field_name], multiline=info.field_name == "description")
 
     @field_validator("starts_at", "ends_at")
     @classmethod
@@ -51,6 +61,7 @@ class DraftEventResponse(BaseModel):
     is_published: bool
     created_at: datetime
     updated_at: datetime
+    cancelled_at: datetime | None = None
 
 
 from typing import Literal

@@ -5,12 +5,15 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/features/auth/presentation/account_screens.dart';
+import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
+import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
 import 'package:campusconnect/features/clubs/presentation/club_management_form.dart';
 import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/interview_screens.dart';
 import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.dart';
 import 'package:campusconnect/features/events/presentation/create_event_screen.dart';
+import 'package:campusconnect/features/events/presentation/manage_club_events_screen.dart';
 import 'package:campusconnect/features/events/presentation/review_events_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -126,7 +129,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                         }
                       },
                 icon: const Icon(Icons.swap_horiz_rounded),
-                label: const Text('Switch Back to Student Mode'),
+                label: const Text('Switch to Student Mode'),
               ),
               const CampusSectionHeader(title: 'Clubs you administer'),
               if (session.managedClubs.isEmpty)
@@ -139,28 +142,34 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                         key: ValueKey('managed-club-${club.id}'),
                         leading: const CampusIconTile(Icons.groups_outlined),
                         title: Text(club.name),
-                        subtitle: Text(
-                          club.isActive
-                              ? 'Create and submit events for review'
-                              : 'Archived: ${club.archiveReason ?? 'No reason recorded'}',
-                        ),
-                        trailing: club.isActive
-                            ? const Icon(Icons.chevron_right)
-                            : const Icon(Icons.archive_outlined),
-                        onTap: club.isActive
-                            ? () => Navigator.of(context).push(
+                        subtitle: club.isActive
+                            ? null
+                            : Text(
+                                'Archived: ${club.archiveReason ?? 'No reason recorded'}',
+                              ),
+                      ),
+                      if (club.isActive) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              key: ValueKey('create-event-${club.id}'),
+                              onPressed: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                   builder: (_) => CreateEventScreen(club: club),
                                 ),
-                              )
-                            : null,
-                      ),
-                      if (club.isActive) ...[
+                              ),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Create Event'),
+                            ),
+                          ),
+                        ),
                         const Divider(height: 1, indent: 16, endIndent: 16),
                         _PortalAction(
-                          'Edit Club Profile',
-                          Icons.edit_outlined,
-                          (_) => ManagedClubProfileScreen(club.id),
+                          'Manage Events',
+                          Icons.event_note_outlined,
+                          (_) => ManageClubEventsScreen(club: club),
                         ),
                         _PortalAction(
                           'Membership Applications',
@@ -168,9 +177,19 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                           (_) => MembershipScreen(club: club),
                         ),
                         _PortalAction(
-                          'Interview Days',
+                          'Manage Interviews',
                           Icons.event_available_outlined,
                           (_) => AdminInterviewDaysScreen(club),
+                        ),
+                        _PortalAction(
+                          'Edit Club Profile',
+                          Icons.edit_outlined,
+                          (_) => ManagedClubProfileScreen(club.id),
+                        ),
+                        _PortalAction(
+                          'Club Gallery',
+                          Icons.photo_library_outlined,
+                          (_) => ClubGalleryScreen(clubId: club.id),
                         ),
                       ],
                     ],
@@ -226,6 +245,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
               ),
               child: const Text('Account Settings'),
             ),
+            const SavedAccountsButton(),
             FilledButton.icon(
               key: const ValueKey('role-logout'),
               onPressed: _checking ? null : _logout,

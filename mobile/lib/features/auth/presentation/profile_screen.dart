@@ -5,6 +5,7 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/features/auth/presentation/account_screens.dart';
+import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.dart';
@@ -300,6 +301,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 18),
+            const SavedAccountsButton(),
             OutlinedButton.icon(
               key: const ValueKey('profile-logout'),
               onPressed: _loggingOut ? null : _logout,

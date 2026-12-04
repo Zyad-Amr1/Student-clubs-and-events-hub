@@ -1,0 +1,255 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:campusconnect/app/app.dart';
+import 'package:campusconnect/app/routes.dart';
+import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/portal_role.dart';
+import 'package:campusconnect/core/session.dart';
+import 'package:campusconnect/features/auth/presentation/auth_screen.dart';
+import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+class VaultStore implements TokenStore, SavedAccountStore {
+  String? legacyToken;
+  String? accountVault;
+  bool failWrites = false;
+
+  @override
+  Future<String?> read() async => legacyToken;
+  @override
+  Future<void> write(String token) async => legacyToken = token;
+  @override
+  Future<void> clear() async => legacyToken = null;
+  @override
+  Future<String?> readAccounts() async => accountVault;
+  @override
+  Future<void> writeAccounts(String data) async {
+    if (failWrites) throw StateError('Storage unavailable');
+    accountVault = data;
+    legacyToken = null;
+  }
+}
+
+class AccountApi extends CampusApi {
+  AccountApi({String endpoint = 'http://10.0.2.2:8000'})
+    : super(baseUri: Uri.parse(endpoint));
+
+  final sessions = <String, StudentProfile>{};
+  final revoked = <String>[];
+  final checked = <String>[];
+  final affairsVerified = <String>[];
+
+  @override
+  Future<String> login(String email, String password) async {
+    final username = email.split('@').first;
+    final token = 'session-${sessions.length}-$username';
+    sessions[token] = StudentProfile(
+      id: username,
+      email: email,
+      fullName: username,
+      universityId: 'test-id',
+      accountType: username == 'affairs' ? 'student_affairs' : 'student',
+    );
+    return token;
+  }
+
+  @override
+  Future<StudentProfile> profile(String token) async {
+    checked.add(token);
+    if (!sessions.containsKey(token) || revoked.contains(token)) {
+      throw const ApiFailure('Please sign in again.', statusCode: 401);
+    }
+    return sessions[token]!;
+  }
+
+  @override
+  Future<void> verifyStudentAffairs(String token) async {
+    affairsVerified.add(token);
+    if ((await profile(token)).accountType != 'student_affairs') {
+      throw const ApiFailure('Access denied.', statusCode: 403);
+    }
+  }
+
+  @override
+  Future<void> logout(String token) async => revoked.add(token);
+}
+
+void main() {
+  const student = 'student@example.edu';
+  const affairs = 'affairs@example.edu';
+  const password = 'NeverStored!123';
+
+  late VaultStore store;
+  late AccountApi api;
+  late StudentSession session;
+
+  setUp(() {
+    store = VaultStore();
+    api = AccountApi();
+    session = StudentSession(api: api, store: store);
+    addTearDown(session.dispose);
+  });
+
+  test('opt-in is required, and credentials are scoped to the API', () async {
+    await session.signIn(student, password);
+    expect(session.signedIn, isTrue);
+    expect(session.savedAccounts, isEmpty);
+    expect(store.accountVault, isNot(contains('session-0-student')));
+
+    await session.signIn(student, password, rememberAccount: true);
+    expect(session.savedAccounts.single.email, student);
+    expect(store.accountVault, isNot(contains(password)));
+
+    final otherApi = AccountApi(endpoint: 'http://10.0.2.2:9000');
+    final other = StudentSession(api: otherApi, store: store);
+    addTearDown(other.dispose);
+    await other.restore();
+    expect(other.signedIn, isFalse);
+    expect(other.savedAccounts, isEmpty);
+    expect(otherApi.checked, isEmpty);
+  });
+
+  test(
+    'verified saved accounts can switch and restore without login',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      await session.signIn(affairs, password, rememberAccount: true);
+      expect(session.portal, PortalRole.studentAffairs);
+      expect(session.savedAccounts, hasLength(2));
+
+      expect(await session.switchAccount('student'), isTrue);
+      expect(session.profile?.email, student);
+      expect(session.portal, PortalRole.student);
+      expect(await session.switchAccount('affairs'), isTrue);
+      expect(api.affairsVerified, hasLength(2));
+
+      final restarted = StudentSession(api: api, store: store);
+      addTearDown(restarted.dispose);
+      await restarted.restore();
+      expect(restarted.portal, PortalRole.studentAffairs);
+      expect(restarted.profile?.email, affairs);
+      expect(api.sessions, hasLength(2));
+      expect(api.affairsVerified, hasLength(3));
+    },
+  );
+
+  test(
+    'a revoked saved account prompts login and preserves current identity',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      await session.signIn(affairs, password, rememberAccount: true);
+      api.revoked.add('session-0-student');
+
+      expect(await session.switchAccount('student'), isFalse);
+      expect(session.profile?.email, affairs);
+      expect(session.savedAccounts.first.hasSession, isFalse);
+      expect(store.accountVault, isNot(contains('session-0-student')));
+    },
+  );
+
+  test(
+    'sign-out revokes only the active token and removal revokes dormant tokens',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      await session.signIn(affairs, password, rememberAccount: true);
+
+      await session.logout();
+      expect(session.signedIn, isFalse);
+      expect(api.revoked, ['session-1-affairs']);
+      expect(session.savedAccounts.last.hasSession, isFalse);
+      expect((jsonDecode(store.accountVault!) as Map)['active'], isNull);
+      expect(await session.switchAccount('affairs'), isFalse);
+
+      await session.removeSavedAccount('student');
+      expect(api.revoked, ['session-1-affairs', 'session-0-student']);
+      expect(session.savedAccounts.single.email, affairs);
+      expect(store.accountVault, isNot(contains(student)));
+    },
+  );
+
+  test(
+    'logout revokes the token even when the account vault cannot write',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      store.failWrites = true;
+      await expectLater(
+        session.logout(),
+        throwsA(
+          isA<ApiFailure>().having(
+            (error) => error.message,
+            'message',
+            contains('Secure sign-out'),
+          ),
+        ),
+      );
+      expect(api.revoked, ['session-0-student']);
+      expect(session.signedIn, isFalse);
+    },
+  );
+
+  test(
+    'a delayed unauthorized response cannot sign out the new account',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      await session.signIn(affairs, password, rememberAccount: true);
+      final operation = Completer<void>();
+      final earlierRequest = session.authenticated((_) => operation.future);
+      final observed = expectLater(earlierRequest, throwsA(isA<ApiFailure>()));
+      expect(await session.switchAccount('student'), isTrue);
+      operation.completeError(
+        const ApiFailure('Unauthorized', statusCode: 401),
+      );
+      await observed;
+      expect(session.profile?.email, student);
+    },
+  );
+
+  testWidgets(
+    'chooser switches accounts and opens reauthentication when needed',
+    (tester) async {
+      final widgetSession = StudentSession(api: api, store: store);
+      addTearDown(widgetSession.dispose);
+      await widgetSession.signIn(student, password, rememberAccount: true);
+      await widgetSession.signIn(affairs, password, rememberAccount: true);
+
+      await tester.pumpWidget(
+        StudentSessionScope(
+          session: widgetSession,
+          child: MaterialApp(
+            home: const Scaffold(body: SavedAccountsButton()),
+            routes: {
+              AppRoutes.savedAccounts: (context) => const SavedAccountsScreen(),
+              AppRoutes.authentication: (context) => const AuthScreen(),
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('Switch account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add another account'), findsOneWidget);
+      expect(find.byTooltip('Remove saved account'), findsNWidgets(2));
+
+      await tester.tap(find.byKey(const ValueKey('saved-account-student')));
+      await tester.pumpAndSettle();
+      expect(widgetSession.profile?.email, student);
+
+      api.revoked.add('session-1-affairs');
+      await tester.tap(find.text('Switch account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('saved-account-affairs')));
+      await tester.pumpAndSettle();
+      final form = find.descendant(
+        of: find.byKey(const ValueKey('auth-email')),
+        matching: find.byType(EditableText),
+      );
+      expect(tester.widget<EditableText>(form).controller.text, affairs);
+      expect(
+        find.textContaining('session expired or was revoked'),
+        findsOneWidget,
+      );
+      expect(widgetSession.profile?.email, student);
+    },
+  );
+}

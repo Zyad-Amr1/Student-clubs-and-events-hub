@@ -15,6 +15,7 @@ from app.clubs.membership_router import router as membership_router
 from app.clubs.interview_router import router as interview_router
 from app.clubs.lifecycle_router import router as club_lifecycle_router
 from app.clubs.head_router import router as club_head_router
+from app.clubs.gallery_router import router as club_gallery_router
 from app.events.router import router as events_router
 from app.events.reservation_router import router as event_reservation_router
 from app.events.review_router import router as event_review_router
@@ -33,6 +34,7 @@ app.include_router(membership_router)
 app.include_router(interview_router)
 app.include_router(club_lifecycle_router)
 app.include_router(club_head_router)
+app.include_router(club_gallery_router)
 app.include_router(events_router)
 app.include_router(event_reservation_router)
 app.include_router(event_review_router)
@@ -48,14 +50,17 @@ async def throttle_public_auth(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def sanitize_registration_validation(request: Request, exc: RequestValidationError):
-    """Do not echo submitted passwords in FastAPI's 422 validation payload."""
+    """Keep submitted credentials, text, and images out of validation responses."""
     path = request.url.path
     is_club_management = (
         path.startswith("/api/v1/me/club-requests")
         or path.startswith("/api/v1/student-affairs/club-requests")
         or (path.startswith("/api/v1/club-admin/clubs/") and path.endswith("/profile"))
     )
-    if not is_club_management and path not in {
+    is_club_content = path.startswith("/api/v1/clubs/") and (
+        path.endswith("/events") or "/gallery" in path
+    )
+    if not is_club_management and not is_club_content and path not in {
         "/api/v1/auth/register", "/api/v1/auth/login",
         "/api/v1/auth/me", "/api/v1/auth/me/password",
     }:

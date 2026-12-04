@@ -1,6 +1,8 @@
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/club_categories.dart';
+import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,9 +23,9 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
   late final _description = TextEditingController(
     text: widget.club?.description ?? widget.request?.description,
   );
-  late final _category = TextEditingController(
-    text: widget.club?.category ?? widget.request?.category,
-  );
+  late final _originalCategory =
+      widget.club?.category ?? widget.request?.category;
+  late String? _category = _originalCategory;
   String? _image;
   bool _logoChanged = false;
   bool _busy = false;
@@ -33,7 +35,6 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
   void dispose() {
     _name.dispose();
     _description.dispose();
-    _category.dispose();
     super.dispose();
   }
 
@@ -60,7 +61,7 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
     final data = <String, dynamic>{
       if (club == null) 'name': _name.text.trim(),
       'description': _description.text.trim(),
-      'category': _category.text.trim(),
+      'category': _category!,
       if (_logoChanged) 'logo_base64': _image,
     };
     setState(() {
@@ -109,7 +110,24 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
               else
                 _field(_name, 'Club name', 120),
               _field(_description, 'Description', 3000, lines: 5),
-              _field(_category, 'Category', 80),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('club-category-choice'),
+                initialValue: _category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                isExpanded: true,
+                items: [
+                  if (_originalCategory case final legacy?
+                      when !clubCategories.contains(legacy))
+                    DropdownMenuItem(value: legacy, child: Text(legacy)),
+                  for (final category in clubCategories)
+                    DropdownMenuItem(value: category, child: Text(category)),
+                ],
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _category = value),
+                validator: (value) =>
+                    value == null ? 'Select a category.' : null,
+              ),
               const CampusSectionHeader(title: 'Club logo'),
               Center(
                 child: UploadedImage(
@@ -168,9 +186,7 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
     maxLength: limit,
     maxLines: lines,
     decoration: InputDecoration(labelText: label),
-    validator: (value) => value == null || value.trim().isEmpty
-        ? 'Enter ${label.toLowerCase()}.'
-        : null,
+    validator: (value) => validateInputText(value, label, multiline: lines > 1),
   );
 }
 

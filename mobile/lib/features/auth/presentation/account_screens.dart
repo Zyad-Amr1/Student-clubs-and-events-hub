@@ -2,6 +2,7 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -67,6 +68,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
+    final invalidName = validateInputText(_name.text, 'full name');
+    if (invalidName != null) {
+      setState(() => _error = invalidName);
+      return;
+    }
     if (_name.text.trim().length < 2) {
       setState(() => _error = 'Enter your full name.');
       return;

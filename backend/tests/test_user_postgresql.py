@@ -944,7 +944,12 @@ def test_student_sees_only_approved_published_future_events_for_visible_club(
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body) == {"club", "events", "page", "page_size", "total"}
+    assert set(body) == {
+        "club", "events", "page", "page_size", "total",
+        "club_head", "club_head_availability",
+    }
+    assert body["club_head"] is None
+    assert body["club_head_availability"] == "vacant"
     assert body["club"] == {
         "id": str(visible_club_id),
         "name": "Visible Event Club",

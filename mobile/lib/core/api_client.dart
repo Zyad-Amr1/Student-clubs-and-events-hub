@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 part 'membership_api.dart';
 part 'club_head_api.dart';
+part 'club_gallery_api.dart';
 part 'interview_api.dart';
 
 typedef JsonObject = Map<String, dynamic>;
@@ -60,7 +61,7 @@ class IoApiTransport implements ApiTransport {
       final response = await request.close().timeout(
         const Duration(seconds: 12),
       );
-      final text = await utf8.decoder
+      final text = await const Utf8Decoder(allowMalformed: true)
           .bind(response)
           .join()
           .timeout(const Duration(seconds: 12));
@@ -283,16 +284,32 @@ class ClubPage {
   );
 }
 
+class PublicClubHead {
+  const PublicClubHead({required this.fullName, this.profilePictureUrl});
+
+  final String fullName;
+  final String? profilePictureUrl;
+
+  factory PublicClubHead.fromJson(JsonObject json) => PublicClubHead(
+    fullName: json['full_name'] as String,
+    profilePictureUrl: json['profile_picture_url'] as String?,
+  );
+}
+
 class ClubDetails {
   const ClubDetails({
     required this.club,
     required this.events,
     required this.total,
+    this.clubHead,
+    this.clubHeadAvailability,
   });
 
   final CampusClub club;
   final List<CampusEvent> events;
   final int total;
+  final PublicClubHead? clubHead;
+  final String? clubHeadAvailability;
 
   factory ClubDetails.fromJson(JsonObject json) => ClubDetails(
     club: CampusClub.fromJson(json['club'] as JsonObject),
@@ -300,6 +317,11 @@ class ClubDetails {
         .map((item) => CampusEvent.fromJson(item as JsonObject))
         .toList(),
     total: json['total'] as int,
+    clubHead: switch (json['club_head']) {
+      final JsonObject value => PublicClubHead.fromJson(value),
+      _ => null,
+    },
+    clubHeadAvailability: json['club_head_availability'] as String?,
   );
 }
 
@@ -335,6 +357,7 @@ class ManagedEvent {
     required this.seatCapacity,
     required this.approvalStatus,
     required this.isPublished,
+    this.cancelledAt,
   });
 
   final String id;
@@ -346,6 +369,7 @@ class ManagedEvent {
   final int seatCapacity;
   final String approvalStatus;
   final bool isPublished;
+  final DateTime? cancelledAt;
 
   factory ManagedEvent.fromJson(JsonObject json) => ManagedEvent(
     id: json['id'] as String,
@@ -357,16 +381,20 @@ class ManagedEvent {
     seatCapacity: json['seat_capacity'] as int,
     approvalStatus: json['approval_status'] as String,
     isPublished: json['is_published'] as bool,
+    cancelledAt: switch (json['cancelled_at']) {
+      final String value => DateTime.parse(value),
+      _ => null,
+    },
   );
 }
 
-class PendingReviewPage {
-  const PendingReviewPage({required this.events, required this.total});
+class ManagedEventPage {
+  const ManagedEventPage({required this.events, required this.total});
 
   final List<ManagedEvent> events;
   final int total;
 
-  factory PendingReviewPage.fromJson(JsonObject json) => PendingReviewPage(
+  factory ManagedEventPage.fromJson(JsonObject json) => ManagedEventPage(
     events: (json['events'] as List<dynamic>)
         .map((entry) => ManagedEvent.fromJson(entry as JsonObject))
         .toList(),
@@ -431,12 +459,14 @@ class CampusApi {
           ? <String, dynamic>{}
           : jsonDecode(reply.body);
     } on FormatException {
-      throw const ApiFailure('Unexpected backend response.');
+      decoded = null;
     }
     if (reply.statusCode < 200 || reply.statusCode >= 300) {
       final detail = decoded is Map ? decoded['detail'] : null;
       String message = 'Request failed (HTTP ${reply.statusCode}).';
-      if (detail is String) {
+      if (reply.statusCode >= 500) {
+        message = 'CampusConnect could not complete the request. Try again.';
+      } else if (detail is String) {
         message = detail;
       } else if (detail is List && detail.isNotEmpty && detail.first is Map) {
         final error = detail.first as Map;
@@ -445,7 +475,10 @@ class CampusApi {
       throw ApiFailure(message, statusCode: reply.statusCode);
     }
     if (decoded is! Map<String, dynamic>) {
-      throw const ApiFailure('Unexpected backend response.');
+      throw ApiFailure(
+        'Unexpected backend response.',
+        statusCode: reply.statusCode,
+      );
     }
     return decoded;
   }
@@ -583,7 +616,21 @@ class CampusApi {
     return ManagedEvent.fromJson(json);
   }
 
-  Future<PendingReviewPage> pendingEventReviews(
+  Future<ManagedEventPage> managedClubEvents(
+    String token,
+    String clubId, {
+    int page = 1,
+  }) async {
+    final json = await _request(
+      'GET',
+      '/api/v1/clubs/${Uri.encodeComponent(clubId)}/events',
+      token: token,
+      query: {'page': '$page', 'page_size': '20'},
+    );
+    return ManagedEventPage.fromJson(json);
+  }
+
+  Future<ManagedEventPage> pendingEventReviews(
     String token, {
     int page = 1,
   }) async {
@@ -593,7 +640,7 @@ class CampusApi {
       token: token,
       query: {'page': '$page', 'page_size': '20'},
     );
-    return PendingReviewPage.fromJson(json);
+    return ManagedEventPage.fromJson(json);
   }
 
   Future<ManagedEvent> reviewEvent(

@@ -29,6 +29,22 @@ void main() {
       const password = 'Acceptance-Student#2026';
       final store = const AndroidKeystoreTokenStore();
       await store.clear();
+      final submit = find.byKey(const ValueKey('auth-submit'));
+      final remember = find.byKey(const ValueKey('remember-account'));
+
+      Future<String> activeToken(Finder home) =>
+          StudentSessionScope.of(tester.element(home))
+              .authenticated((token) async => token);
+
+      Future<void> submitForm({bool rememberAccount = false}) async {
+        if (rememberAccount) {
+          await tester.ensureVisible(remember);
+          await tester.tap(remember);
+        }
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+      }
 
       Future<void> openSignIn() async {
         final button = find.byKey(const ValueKey('open-auth')).hitTestable();
@@ -63,12 +79,11 @@ void main() {
         find.byKey(const ValueKey('register-confirm-password')),
         password,
       );
-      await tester.tap(find.byKey(const ValueKey('auth-submit')));
-      await tester.pumpAndSettle();
+      await submitForm(rememberAccount: true);
       expect(find.byType(StudentHome), findsOneWidget);
-      final token = await store.read();
-      expect(token, isNotNull);
-      expect((await api.profile(token!)).accountType, 'student');
+      final token = await activeToken(find.byType(StudentHome));
+      final student = await api.profile(token);
+      expect(student.accountType, 'student');
 
       await expectLater(
         api.register(
@@ -100,7 +115,7 @@ void main() {
       await tester.pumpWidget(CampusConnectApp(api: api));
       await tester.pumpAndSettle();
       expect(find.byType(StudentHome), findsOneWidget);
-      expect(await store.read(), token);
+      expect(await activeToken(find.byType(StudentHome)) == token, isTrue);
 
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
@@ -128,8 +143,7 @@ void main() {
         find.byKey(const ValueKey('auth-password')),
         'wrong-password',
       );
-      await tester.tap(find.byKey(const ValueKey('auth-submit')));
-      await tester.pumpAndSettle();
+      await submitForm();
       expect(find.byKey(const ValueKey('auth-error')), findsOneWidget);
       expect(await store.read(), isNull);
       await tester.enterText(find.byKey(const ValueKey('auth-email')), email);
@@ -137,20 +151,19 @@ void main() {
         find.byKey(const ValueKey('auth-password')),
         password,
       );
-      await tester.tap(find.byKey(const ValueKey('auth-submit')));
-      await tester.pumpAndSettle();
+      await submitForm(rememberAccount: true);
       expect(find.byType(StudentHome), findsOneWidget);
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('header-open-profile')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
-      await tester.scrollUntilVisible(profileLogout, 160);
+      final switchAccount = find.text('Switch account');
+      await tester.scrollUntilVisible(switchAccount, 160);
       await tester.pumpAndSettle();
-      expect(profileLogout.hitTestable(), findsOneWidget);
-      await tester.tap(profileLogout);
+      await tester.tap(switchAccount.hitTestable());
       await tester.pumpAndSettle();
-      await openSignIn();
+      await tester.tap(find.text('Add another account').hitTestable());
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('auth-email')),
@@ -160,11 +173,30 @@ void main() {
         find.byKey(const ValueKey('auth-password')),
         affairsPassword,
       );
-      await tester.tap(find.byKey(const ValueKey('auth-submit')));
+      await submitForm(rememberAccount: true);
+      expect(find.byType(RoleHomeScreen), findsOneWidget);
+      final affairsToken = await activeToken(find.byType(RoleHomeScreen));
+      final affairs = await api.profile(affairsToken);
+      expect(affairs.accountType, 'student_affairs');
+
+      await tester.scrollUntilVisible(switchAccount, 180);
+      await tester.pumpAndSettle();
+      await tester.tap(switchAccount.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('saved-account-${student.id}')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StudentHome), findsOneWidget);
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('header-open-profile')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(switchAccount, 160);
+      await tester.pumpAndSettle();
+      await tester.tap(switchAccount.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('saved-account-${affairs.id}')));
       await tester.pumpAndSettle();
       expect(find.byType(RoleHomeScreen), findsOneWidget);
-      final affairsToken = await store.read();
-      expect((await api.profile(affairsToken!)).accountType, 'student_affairs');
       final roleLogout = find.byKey(const ValueKey('role-logout'));
       await tester.scrollUntilVisible(roleLogout, 180);
       await tester.pumpAndSettle();
@@ -172,6 +204,12 @@ void main() {
       await tester.tap(roleLogout);
       await tester.pumpAndSettle();
       expect(await store.read(), isNull);
+      await expectLater(
+        api.profile(affairsToken),
+        throwsA(
+          isA<ApiFailure>().having((e) => e.statusCode, 'statusCode', 401),
+        ),
+      );
     },
   );
 }

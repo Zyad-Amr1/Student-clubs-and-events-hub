@@ -3,6 +3,8 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
+import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:campusconnect/features/events/presentation/student_event_details_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -164,15 +166,20 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                             : 'Apply to join',
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ClubHeadScreen(club: club),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const MembershipScreen(),
+                          ),
                         ),
+                        child: const Text('My Applications'),
                       ),
-                      icon: const Icon(Icons.badge_outlined),
-                      label: const Text('Club Head vacancy'),
                     ),
+                    _buildClubHead(club),
+                    const SizedBox(height: 12),
+                    ClubGallery(clubId: club.id),
                     const SizedBox(height: 12),
                     const CampusSectionHeader(
                       title: 'Upcoming approved events',
@@ -221,6 +228,51 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
               ),
       ),
     );
+  }
+
+  Widget _buildClubHead(CampusClub club) {
+    final head = _details?.clubHead;
+    if (head != null) {
+      return Card(
+        child: ListTile(
+          key: const ValueKey('public-club-head'),
+          leading: UploadedImage(head.profilePictureUrl, size: 44),
+          title: Text(head.fullName),
+          subtitle: const Text('Club Head'),
+        ),
+      );
+    }
+    switch (_details?.clubHeadAvailability) {
+      case 'occupied':
+      case 'assigned':
+        return const CampusFeedback(
+          'A Club Head is assigned.',
+          icon: Icons.badge_outlined,
+        );
+      case 'pending':
+      case 'locked':
+        return const CampusFeedback(
+          'A Club Head application is under review.',
+          icon: Icons.hourglass_top_outlined,
+        );
+      case 'vacant':
+      case 'open':
+        return OutlinedButton.icon(
+          key: const ValueKey('apply-club-head'),
+          onPressed: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ClubHeadScreen(club: club),
+              ),
+            );
+            if (mounted) await _load(reset: true);
+          },
+          icon: const Icon(Icons.badge_outlined),
+          label: const Text('Apply for Club Head'),
+        );
+      default:
+        return const SizedBox.shrink();
+    }
   }
 
   String _formatEventTime(BuildContext context, DateTime time) {

@@ -283,7 +283,12 @@ def verify_public_upcoming_events(bdd_context):
     response = bdd_context["response"]
     assert response.status_code == 200, response.text
     body = response.json()
-    assert set(body) == {"club", "events", "page", "page_size", "total"}
+    assert set(body) == {
+        "club", "events", "page", "page_size", "total",
+        "club_head", "club_head_availability",
+    }
+    assert body["club_head"] is None
+    assert body["club_head_availability"] == "vacant"
     assert body["club"]["id"] == bdd_context["club_id"]
     assert set(body["club"]) == PUBLIC_CLUB_FIELDS
     assert body["total"] == 1

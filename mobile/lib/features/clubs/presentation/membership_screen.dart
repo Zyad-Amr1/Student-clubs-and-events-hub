@@ -144,6 +144,21 @@ class _MembershipScreenState extends State<MembershipScreen> {
                   'Review applications and decide which students need an interview.',
                   icon: Icons.assignment_outlined,
                 ),
+              if (widget.club case final club?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 12),
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.event_available_outlined),
+                    label: const Text('Manage Interviews'),
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AdminInterviewDaysScreen(club),
+                            ),
+                          ),
+                  ),
+                ),
               if (_busy) const LinearProgressIndicator(),
               if (_error != null)
                 CampusFeedback(
@@ -184,7 +199,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
                                     StudentInterviewScreen(application),
                               ),
                             ),
-                            child: const Text('Manage interview'),
+                            child: const Text('Choose or view interview'),
                           ),
                         Text(
                           MaterialLocalizations.of(
