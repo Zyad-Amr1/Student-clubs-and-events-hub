@@ -306,7 +306,6 @@ void main() {
     expect(find.text('This field is required'), findsWidgets);
   });
 
-
   testWidgets('authentication remains scrollable on a narrow phone viewport', (
     tester,
   ) async {
@@ -348,5 +347,4 @@ void main() {
     expect(find.text('Mock Campus Engineering Club'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
 }
