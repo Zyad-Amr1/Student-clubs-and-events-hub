@@ -22,7 +22,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/campus-hero.png
-    - assets/images/clubs/category-contact-sheet.png
+    - assets/images/campus/
+    - assets/images/clubs/
+    - assets/images/events/
+    - assets/images/gallery/
     - assets/fonts/LICENSE.txt
   fonts:
     - family: Inter

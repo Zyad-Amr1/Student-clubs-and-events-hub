@@ -14,6 +14,8 @@ import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.
 import 'package:campusconnect/features/events/presentation/create_event_screen.dart';
 import 'package:campusconnect/features/events/presentation/manage_club_events_screen.dart';
 import 'package:campusconnect/features/events/presentation/review_events_screen.dart';
+import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:material_ui/material_ui.dart';
 
 class RoleHomeScreen extends StatefulWidget {
@@ -32,15 +34,42 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
   JsonObject? _summary;
   bool _summaryLoading = false;
   String? _summaryError;
+  final Map<String, CampusClub> _managedClubProfiles = {};
 
   @override
   void initState() {
     super.initState();
-    if (widget.portal == PortalRole.studentAffairs) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _refreshSummary();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.portal == PortalRole.studentAffairs) _refreshSummary();
+      if (widget.portal == PortalRole.clubAdmin) _loadManagedClubProfiles();
+    });
+  }
+
+  Future<void> _loadManagedClubProfiles() async {
+    final session = StudentSessionScope.of(context);
+    final activeClubs = session.managedClubs
+        .where((club) => club.isActive)
+        .toList();
+    if (activeClubs.isEmpty) return;
+    final profiles = <String, CampusClub>{};
+    try {
+      await session.authenticated((token) async {
+        for (final club in activeClubs) {
+          try {
+            profiles[club.id] = await session.api.managedClubProfile(
+              token,
+              club.id,
+            );
+          } on Object {
+            // Keep the authorized club card available if its profile is offline.
+          }
+        }
       });
+    } on Object {
+      return;
     }
+    if (mounted) setState(() => _managedClubProfiles.addAll(profiles));
   }
 
   Future<void> _refreshSummary() async {
@@ -107,11 +136,41 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
         child: ListView(
           padding: CampusSpacing.pagePadding,
           children: [
-            Text(
-              session.profile!.fullName,
-              style: Theme.of(context).textTheme.headlineSmall,
+            CampusPhotoBanner(
+              imageAsset: 'assets/images/campus/campus-header-reference.jpg',
+              imageDescription: 'Illustrative campus portal banner',
+              height: 126,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    admin ? 'Club Admin' : 'Student Affairs',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Welcome, ${session.profile!.fullName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    admin
+                        ? '${session.managedClubs.where((club) => club.isActive).length} active clubs · Manage events and member applications.'
+                        : 'Review club and event requests across campus.',
+                    maxLines: 2,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: CampusSpacing.field),
+            const SizedBox(height: 10),
             if (admin) ...[
               OutlinedButton.icon(
                 onPressed: _checking
@@ -147,15 +206,50 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                 Card(
                   child: Column(
                     children: [
+                      SizedBox(
+                        height: 80,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClubCoverPhoto(
+                              category:
+                                  _managedClubProfiles[club.id]?.category ??
+                                  'Club',
+                              clubName: club.name,
+                              height: 80,
+                            ),
+                            Positioned(
+                              left: 14,
+                              bottom: 10,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: ClubLogo(
+                                  name: club.name,
+                                  source:
+                                      _managedClubProfiles[club.id]?.logoUrl,
+                                  size: 40,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       ListTile(
                         key: ValueKey('managed-club-${club.id}'),
-                        leading: const CampusIconTile(Icons.groups_outlined),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                        ),
                         title: Text(club.name),
-                        subtitle: club.isActive
-                            ? null
-                            : Text(
-                                'Archived: ${club.archiveReason ?? 'No reason recorded'}',
-                              ),
+                        subtitle: Text(
+                          club.isActive
+                              ? _managedClubProfiles[club.id]?.category ??
+                                    'Active club'
+                              : 'Archived: ${club.archiveReason ?? 'No reason recorded'}',
+                        ),
                       ),
                       if (club.isActive) ...[
                         Padding(
@@ -233,46 +327,57 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                   retry: _refreshSummary,
                 ),
               if (_summary case final summary?)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(CampusSpacing.field),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        return Wrap(
-                          spacing: CampusSpacing.field,
-                          runSpacing: CampusSpacing.field,
-                          children: [
-                            for (final item in const {
-                              'active_clubs': 'Active clubs',
-                              'pending_events': 'Pending events',
-                              'club_requests': 'Club requests',
-                              'head_requests': 'Club Head requests',
-                            }.entries)
-                              SizedBox(
-                                width:
-                                    (constraints.maxWidth -
-                                        CampusSpacing.field) /
-                                    2,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${summary[item.key]}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge,
-                                    ),
-                                    Text(item.value),
-                                  ],
-                                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const CampusSectionHeader(title: 'Review summary'),
+                    LayoutBuilder(
+                      builder: (context, constraints) => Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          for (final item in const {
+                            'active_clubs': (
+                              'Active clubs',
+                              Icons.groups_2_outlined,
+                            ),
+                            'pending_events': (
+                              'Pending events',
+                              Icons.event_note_outlined,
+                            ),
+                            'club_requests': (
+                              'Club requests',
+                              Icons.assignment_outlined,
+                            ),
+                            'head_requests': (
+                              'Club Head requests',
+                              Icons.badge_outlined,
+                            ),
+                          }.entries)
+                            SizedBox(
+                              width: (constraints.maxWidth - 10) / 2,
+                              child: _PortalMetric(
+                                label: item.value.$1,
+                                value: summary[item.key] is num
+                                    ? (summary[item.key] as num).toInt()
+                                    : 0,
+                                icon: item.value.$2,
                               ),
-                          ],
-                        );
-                      },
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              const CampusSectionHeader(title: 'Review and manage'),
+              const CampusSectionHeader(title: 'Club management'),
+              _PortalAction(
+                'Manage Clubs',
+                Icons.groups_outlined,
+                (_) => const ClubLifecycleScreen(),
+                description: 'Browse active and archived clubs',
+                onReturn: _refreshSummary,
+              ),
+              const CampusSectionHeader(title: 'Review queue'),
               Card(
                 child: Column(
                   children: [
@@ -298,13 +403,6 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                       description: 'Review applications to lead a club',
                       onReturn: _refreshSummary,
                     ),
-                    _PortalAction(
-                      'Manage Clubs',
-                      Icons.groups_outlined,
-                      (_) => const ClubLifecycleScreen(),
-                      description: 'Browse active and archived clubs',
-                      onReturn: _refreshSummary,
-                    ),
                   ],
                 ),
               ),
@@ -318,6 +416,61 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
       ),
     );
   }
+}
+
+class _PortalMetric extends StatelessWidget {
+  const _PortalMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final int value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: CampusColors.lavender,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, size: 18, color: CampusColors.purple),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$value',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: CampusColors.ink,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: CampusColors.inkMuted, height: 1.1),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _PortalAction extends StatelessWidget {

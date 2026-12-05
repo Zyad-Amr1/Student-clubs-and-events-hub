@@ -121,7 +121,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
               clipBehavior: Clip.antiAlias,
               child: DecoratedBox(
                 decoration: const BoxDecoration(
-                  gradient: CampusColors.softGradient,
+                  image: DecorationImage(
+                    image: AssetImage(
+                      'assets/images/campus/campus-header-reference.jpg',
+                    ),
+                    fit: BoxFit.cover,
+                  ),
+                  gradient: LinearGradient(
+                    colors: [Color(0xF2492078), Color(0xB7492078)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
@@ -177,14 +187,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         user.fullName,
                         key: const ValueKey('profile-name'),
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleLarge,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       if (campusDetails.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
                           campusDetails,
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: Colors.white),
                         ),
                       ],
                       const SizedBox(height: 10),

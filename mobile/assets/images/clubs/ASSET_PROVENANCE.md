@@ -1,5 +1,7 @@
-# Club category artwork provenance
+# CampusConnect image provenance
 
-`category-contact-sheet.png` is an illustrative image generated for the CampusConnect interface on 2026-12-05. It contains six crop-ready panels in row-major order: technology, engineering, entrepreneurship, social impact, arts, and sports.
+`category-contact-sheet.png` is illustrative artwork generated for CampusConnect. Its six panels are used as local, offline category photographs for technology, engineering, entrepreneurship, social impact, arts, and sports.
 
-The artwork does not depict ECU, its students, actual club activities, or any organization. It contains no organization logos or brand marks. It is used only when a club has no uploaded gallery photo that can serve as its cover. Uploaded club logos and gallery images remain application data and are not replaced by this asset.
+The `campus`, `clubs`, `events`, and `gallery` JPEGs are compact crops from the Product Owner supplied design references dated 2026-12-05. They reproduce the approved visual composition and are illustrative mockup imagery. They do not verify ECU, a real campus event, a real student activity, or an official IEEE, Enactus, or AIESEC affiliation.
+
+The organization cover crops are used only as decorative cover photographs. Club logos remain actual uploaded application data; when no uploaded logo exists, the interface uses initials. The INNOVATRONICS database logo and gallery remain untouched.

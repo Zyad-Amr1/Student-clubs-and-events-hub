@@ -134,10 +134,33 @@ class _StudentEventDetailsScreenState extends State<StudentEventDetailsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            CampusHeader(
-              event.title,
-              eventTime(context, event.startsAt),
-              icon: Icons.event_outlined,
+            CampusPhotoBanner(
+              imageAsset: event.title.toLowerCase().contains('workshop')
+                  ? 'assets/images/events/workshop-reference.jpg'
+                  : 'assets/images/events/hackathon-reference.jpg',
+              imageDescription: 'Illustrative event activity artwork',
+              height: 174,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    event.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    eventTime(context, event.startsAt),
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             if (event.cancelledAt != null)

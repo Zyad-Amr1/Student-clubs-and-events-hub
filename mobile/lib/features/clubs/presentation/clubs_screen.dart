@@ -188,7 +188,8 @@ class _ClubsScreenState extends State<ClubsScreen> {
                       fit: StackFit.expand,
                       children: [
                         ClubCoverPhoto(
-                          category: 'Leadership',
+                          category: 'Campus',
+                          imageAsset: 'assets/images/campus/campus-header-reference.jpg',
                           height: bannerHeight,
                         ),
                         const DecoratedBox(
@@ -466,7 +467,11 @@ class _ClubCard extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
-                  child: ClubCoverPhoto(category: club.category, height: 104),
+                  child: ClubCoverPhoto(
+                    category: club.category,
+                    clubName: club.name,
+                    height: 104,
+                  ),
                 ),
                 Positioned(
                   left: 12,

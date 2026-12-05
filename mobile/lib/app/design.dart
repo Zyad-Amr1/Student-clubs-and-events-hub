@@ -8,15 +8,15 @@ abstract final class CampusSpacing {
 }
 
 abstract final class CampusColors {
-  static const purple = Color(0xFF6926B6);
-  static const purpleDark = Color(0xFF3B126F);
-  static const purpleLight = Color(0xFF9655D5);
-  static const ink = Color(0xFF24153D);
-  static const inkMuted = Color(0xFF716483);
-  static const canvas = Color(0xFFFAF7FE);
-  static const line = Color(0xFFE9DFF5);
-  static const lavender = Color(0xFFF2E9FC);
-  static const lavenderActive = Color(0xFFE7D6F8);
+  static const purple = Color(0xFF7026A8);
+  static const purpleDark = Color(0xFF492078);
+  static const purpleLight = Color(0xFF9333EA);
+  static const ink = Color(0xFF191229);
+  static const inkMuted = Color(0xFF625B73);
+  static const canvas = Color(0xFFFAF9FC);
+  static const line = Color(0xFFE7DDF2);
+  static const lavender = Color(0xFFF2E8FC);
+  static const lavenderActive = Color(0xFFE8D5F7);
   static const greenBg = Color(0xFFDDF4E6);
   static const greenFg = Color(0xFF14552F);
   static const amberBg = Color(0xFFFFF0D4);
@@ -25,13 +25,13 @@ abstract final class CampusColors {
   static const redFg = Color(0xFF8F2243);
 
   static const gradient = LinearGradient(
-    colors: [Color(0xFF421378), Color(0xFF6B2DB0), Color(0xFF4A1685)],
+    colors: [Color(0xFF492078), Color(0xFF7026A8), Color(0xFF9333C7)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const cardGradient = LinearGradient(
-    colors: [Color(0xFF6222A7), Color(0xFF9551D1)],
+    colors: [Color(0xFF7026A8), Color(0xFF9333C7)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -63,29 +63,12 @@ class CampusBrandLockup extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: logoSize,
-          height: logoSize,
-          decoration: BoxDecoration(
-            gradient: inverse
-                ? const LinearGradient(
-                    colors: [Color(0xFFB88AFF), Color(0xFF6526AD)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : CampusColors.gradient,
-            borderRadius: BorderRadius.circular(logoSize * 0.28),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x252D0B52),
-                blurRadius: 12,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: logoSize * 0.63, color: Colors.white),
+        Icon(
+          icon,
+          size: logoSize,
+          color: inverse ? Colors.white : CampusColors.purple,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Flexible(
           child: Text.rich(
             TextSpan(
@@ -108,6 +91,82 @@ class CampusBrandLockup extends StatelessWidget {
           ),
         ),
       ],
+    ),
+  );
+}
+
+class CampusBrandTopBar extends StatelessWidget {
+  const CampusBrandTopBar({
+    this.trailing,
+    this.padding = EdgeInsets.zero,
+    super.key,
+  });
+
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: padding,
+    child: Row(
+      children: [
+        const Expanded(child: CampusBrandLockup(logoSize: 32, fontSize: 18)),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+class CampusPhotoBanner extends StatelessWidget {
+  const CampusPhotoBanner({
+    required this.imageAsset,
+    required this.imageDescription,
+    required this.child,
+    this.height = 176,
+    this.padding = const EdgeInsets.all(20),
+    this.radius = 22,
+    super.key,
+  });
+
+  final String imageAsset;
+  final String imageDescription;
+  final Widget child;
+  final double height;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: SizedBox(
+      height: height,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            imageAsset,
+            fit: BoxFit.cover,
+            alignment: Alignment.center,
+            semanticLabel: imageDescription,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0xF2492078),
+                  Color(0xCC63288D),
+                  Color(0x356B2A93),
+                ],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                stops: [0, 0.58, 1],
+              ),
+            ),
+          ),
+          Padding(padding: padding, child: child),
+        ],
+      ),
     ),
   );
 }

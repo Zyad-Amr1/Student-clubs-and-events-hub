@@ -148,6 +148,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                           children: [
                             ClubCoverPhoto(
                               category: club.category,
+                              clubName: club.name,
                               height: 174,
                             ),
                             const DecoratedBox(
@@ -280,24 +281,23 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                             padding: const EdgeInsets.all(12),
                             child: Row(
                               children: [
-                                Container(
-                                  width: 56,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: CampusColors.lavender,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    MaterialLocalizations.of(
-                                      context,
-                                    ).formatShortDate(event.startsAt.toLocal()),
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: CampusColors.purpleDark,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11,
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.asset(
+                                    'assets/images/events/workshop-reference.jpg',
+                                    width: 72,
+                                    height: 72,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const SizedBox(
+                                      width: 72,
+                                      height: 72,
+                                      child: ColoredBox(
+                                        color: CampusColors.lavender,
+                                        child: Icon(
+                                          Icons.event_rounded,
+                                          color: CampusColors.purple,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -317,7 +317,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '${_formatEventTime(context, event.startsAt)} at ${event.venue}',
+                                        '${MaterialLocalizations.of(context).formatShortDate(event.startsAt.toLocal())} · ${_formatEventTime(context, event.startsAt)} · ${event.venue}',
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: Theme.of(context)

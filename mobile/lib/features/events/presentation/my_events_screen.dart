@@ -488,10 +488,32 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: CampusSpacing.pagePadding,
             children: [
-              const CampusHeader(
-                'Your campus calendar',
-                'Browse event reservations and interview appointments by month.',
-                icon: Icons.calendar_month_outlined,
+              CampusPhotoBanner(
+                imageAsset: 'assets/images/campus/campus-header-reference.jpg',
+                imageDescription: 'Illustrative campus calendar banner',
+                height: 126,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Your campus calendar',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Events and interview appointments, together.',
+                      style: TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
               if (_loading) ...[
                 const SizedBox(height: 12),

@@ -12,14 +12,18 @@ import 'package:flutter/services.dart';
 class ClubCoverPhoto extends StatelessWidget {
   const ClubCoverPhoto({
     required this.category,
+    this.clubName,
     this.source,
+    this.imageAsset,
     this.height = 116,
     this.fit = BoxFit.cover,
     super.key,
   });
 
   final String category;
+  final String? clubName;
   final String? source;
+  final String? imageAsset;
   final double height;
   final BoxFit fit;
 
@@ -49,9 +53,28 @@ class ClubCoverPhoto extends StatelessWidget {
     return 0;
   }
 
+  String? _referenceCover() {
+    final name = clubName?.trim().toLowerCase();
+    if (name == null) return null;
+    if (name == 'ieee student branch') {
+      return 'assets/images/clubs/ieee-cover-reference.jpg';
+    }
+    if (name == 'enactus') {
+      return 'assets/images/clubs/enactus-cover-reference.jpg';
+    }
+    if (name.startsWith('aiesec')) {
+      return 'assets/images/clubs/aiesec-cover-reference.jpg';
+    }
+    if (name == 'innovatronics') {
+      return 'assets/images/clubs/robotics-header-reference.jpg';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final bytes = _imageBytes();
+    final referenceCover = imageAsset ?? _referenceCover();
     return SizedBox(
       height: height,
       width: double.infinity,
@@ -62,6 +85,15 @@ class ClubCoverPhoto extends StatelessWidget {
               cacheWidth: 960,
               semanticLabel: '$category club cover image',
               errorBuilder: (_, _, _) => _categoryFallback(),
+            )
+          : referenceCover != null
+          ? Image.asset(
+              referenceCover,
+              fit: fit,
+              semanticLabel: clubName == null
+                  ? '$category illustrative cover artwork'
+                  : '$clubName illustrative cover artwork',
+              errorBuilder: (_, _, _) => _categoryArtwork(),
             )
           : _categoryArtwork(),
     );

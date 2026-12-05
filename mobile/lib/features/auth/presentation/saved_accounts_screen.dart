@@ -133,19 +133,33 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
               padding: const EdgeInsets.all(20),
               children: [
                 if (widget.startupChooser) ...[
-                  Text(
-                    'Welcome back',
-                    key: const ValueKey('startup-chooser-header'),
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: CampusColors.ink,
-                      fontWeight: FontWeight.w800,
+                  CampusPhotoBanner(
+                    imageAsset:
+                        'assets/images/campus/campus-header-reference.jpg',
+                    imageDescription:
+                        'Illustrative campus account chooser banner',
+                    height: 132,
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Welcome back',
+                          key: const ValueKey('startup-chooser-header'),
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Choose a saved account to continue.',
+                          style: TextStyle(color: Colors.white, fontSize: 13),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Choose a saved account to continue.',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: CampusColors.inkMuted),
                   ),
                   const SizedBox(height: 16),
                 ],
