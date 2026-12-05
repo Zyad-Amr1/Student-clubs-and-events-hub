@@ -68,12 +68,14 @@ class SavedAccount {
     required this.id,
     required this.email,
     required this.fullName,
+    required this.portal,
     required this.hasSession,
   });
 
   final String id;
   final String email;
   final String fullName;
+  final PortalRole portal;
   final bool hasSession;
 }
 
@@ -104,6 +106,7 @@ class _RememberedAccount {
     id: id,
     email: email,
     fullName: fullName,
+    portal: portal,
     hasSession: token != null,
   );
 

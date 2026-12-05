@@ -275,4 +275,57 @@ void main() {
       expect(widgetSession.profile?.email, student);
     },
   );
+
+  testWidgets('startup opens saved-account chooser when no session is active', (
+    tester,
+  ) async {
+    store.accountVault = jsonEncode({
+      'backend': api.baseUri.toString(),
+      'active': null,
+      'accounts': [
+        {
+          'id': 'student-1',
+          'email': student,
+          'name': 'Zyad Demo',
+          'portal': 'student',
+          'token': null,
+        },
+        {
+          'id': 'affairs-1',
+          'email': affairs,
+          'name': 'Affairs Demo',
+          'portal': 'studentAffairs',
+          'token': null,
+        },
+      ],
+    });
+
+    await tester.pumpWidget(CampusConnectApp(api: api, tokenStore: store));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose an account'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('startup-chooser-header')),
+      findsOneWidget,
+    );
+    expect(find.text('Zyad Demo'), findsOneWidget);
+    expect(find.textContaining(student), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('saved-account-role-student-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('saved-account-role-affairs-1')),
+      findsOneWidget,
+    );
+    expect(find.text('Use another account'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('saved-account-student-1')));
+    await tester.pumpAndSettle();
+    final emailField = find.descendant(
+      of: find.byKey(const ValueKey('auth-email')),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(emailField).controller.text, student);
+  });
 }

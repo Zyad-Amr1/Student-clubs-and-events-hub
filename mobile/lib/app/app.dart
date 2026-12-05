@@ -89,6 +89,11 @@ class _HomeGate extends StatelessWidget {
     if (!session.ready) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    if (!session.signedIn &&
+        session.supportsSavedAccounts &&
+        session.savedAccounts.isNotEmpty) {
+      return const SavedAccountsScreen(startupChooser: true);
+    }
     if (session.restoreError != null && !session.signedIn) {
       return Scaffold(
         appBar: AppBar(title: const Text('CampusConnect')),

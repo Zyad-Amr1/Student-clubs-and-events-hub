@@ -2,6 +2,7 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/core/session.dart';
 import 'package:campusconnect/features/auth/presentation/auth_screen.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
@@ -25,9 +26,14 @@ class SavedAccountsButton extends StatelessWidget {
 }
 
 class SavedAccountsScreen extends StatefulWidget {
-  const SavedAccountsScreen({this.switchOnly = false, super.key});
+  const SavedAccountsScreen({
+    this.switchOnly = false,
+    this.startupChooser = false,
+    super.key,
+  });
 
   final bool switchOnly;
+  final bool startupChooser;
 
   @override
   State<SavedAccountsScreen> createState() => _SavedAccountsScreenState();
@@ -110,7 +116,13 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
     final accounts = session.savedAccounts;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.switchOnly ? 'Switch account' : 'Saved accounts'),
+        title: Text(
+          widget.startupChooser
+              ? 'Choose an account'
+              : widget.switchOnly
+              ? 'Switch account'
+              : 'Saved accounts',
+        ),
       ),
       body: SafeArea(
         child: Align(
@@ -120,6 +132,35 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                if (widget.startupChooser) ...[
+                  Text(
+                    'Welcome back',
+                    key: const ValueKey('startup-chooser-header'),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      color: CampusColors.ink,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Choose a saved account to continue.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: CampusColors.inkMuted),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (session.restoreError != null) ...[
+                  CampusFeedback(
+                    session.restoreError!,
+                    icon: Icons.error_outline,
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: session.busy ? null : session.restore,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Retry session'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (accounts.isEmpty)
                   const CampusFeedback(
                     'Choose “Remember this account” when signing in to save it here.',
@@ -129,47 +170,66 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
                   CampusFeedback(_error!, icon: Icons.error_outline),
                 if (session.busy) const LinearProgressIndicator(),
                 for (final account in accounts)
-                  ListTile(
-                    key: ValueKey('saved-account-${account.id}'),
-                    contentPadding: EdgeInsets.zero,
-                    leading: FutureBuilder<String?>(
-                      future: _pictureFor(session, account),
-                      builder: (context, snapshot) => CircleAvatar(
-                        backgroundColor: CampusColors.lavender,
-                        child: ClipOval(
-                          child: UploadedImage(
-                            snapshot.data ??
-                                (session.profile?.id == account.id
-                                    ? session.profile?.picture
-                                    : null),
-                            size: 44,
-                            placeholder: ProfileInitials(
-                              account.fullName,
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      key: ValueKey('saved-account-${account.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: FutureBuilder<String?>(
+                        future: _pictureFor(session, account),
+                        builder: (context, snapshot) => CircleAvatar(
+                          backgroundColor: CampusColors.lavender,
+                          child: ClipOval(
+                            child: UploadedImage(
+                              snapshot.data ??
+                                  (session.profile?.id == account.id
+                                      ? session.profile?.picture
+                                      : null),
                               size: 44,
+                              placeholder: ProfileInitials(
+                                account.fullName,
+                                size: 44,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    title: Text(account.fullName),
-                    subtitle: Text(
-                      '${account.email}\n${session.profile?.id == account.id
-                          ? 'Active account'
-                          : account.hasSession
-                          ? 'Saved account'
-                          : 'Password required'}',
-                    ),
-                    isThreeLine: true,
-                    onTap: session.busy ? null : () => _select(account),
-                    trailing: widget.switchOnly
-                        ? null
-                        : IconButton(
-                            tooltip: 'Remove saved account',
-                            onPressed: session.busy
-                                ? null
-                                : () => _remove(account),
-                            icon: const Icon(Icons.person_remove_outlined),
+                      title: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            account.fullName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
+                          Chip(
+                            key: ValueKey('saved-account-role-${account.id}'),
+                            label: Text(account.portal.label),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                          ),
+                        ],
+                      ),
+                      subtitle: Text(
+                        '${account.email}\n${session.profile?.id == account.id
+                            ? 'Active account'
+                            : account.hasSession
+                            ? 'Saved account'
+                            : 'Password required'}',
+                      ),
+                      isThreeLine: true,
+                      onTap: session.busy ? null : () => _select(account),
+                      trailing: widget.switchOnly
+                          ? null
+                          : IconButton(
+                              tooltip: 'Remove saved account',
+                              onPressed: session.busy
+                                  ? null
+                                  : () => _remove(account),
+                              icon: const Icon(Icons.person_remove_outlined),
+                            ),
+                    ),
                   ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
@@ -179,7 +239,11 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
                             Navigator.of(context)
                                 .pushNamed(AppRoutes.authentication),
                   icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: const Text('Add another account'),
+                  label: Text(
+                    widget.startupChooser
+                        ? 'Use another account'
+                        : 'Add another account',
+                  ),
                 ),
               ],
             ),
