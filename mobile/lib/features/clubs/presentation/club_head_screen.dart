@@ -134,6 +134,7 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
     if (!mounted || decision == null) return;
     final reject = decision == 'reject';
     var reason = '';
+    String? reasonError;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -143,10 +144,16 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
           content: reject
               ? TextField(
                   inputFormatters: humanTextFormatters,
-                  maxLength: 1000,
-                  onChanged: (value) => update(() => reason = value.trim()),
-                  decoration: const InputDecoration(
-                    labelText: 'Reason the applicant will see',
+                  maxLines: 3,
+                  onChanged: (value) => update(() {
+                    reason = value.trim();
+                    reasonError = value.length > 1000
+                        ? 'Rejection reason cannot exceed 1000 characters.'
+                        : null;
+                  }),
+                  decoration: InputDecoration(
+                    hintText: 'Reason the applicant will see',
+                    errorText: reasonError,
                   ),
                 )
               : const Text(
@@ -158,7 +165,8 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
               child: const Text('Back'),
             ),
             FilledButton(
-              onPressed: reject && reason.isEmpty
+              onPressed:
+                  reject && (reason.trim().isEmpty || reasonError != null)
                   ? null
                   : () => Navigator.pop(context, true),
               child: Text(reject ? 'Reject request' : 'Approve request'),
@@ -172,7 +180,7 @@ class _ClubHeadScreenState extends State<ClubHeadScreen> {
       (api, token) => api.decideHeadRequest(
         token,
         request['id'] as String,
-        rejectionReason: reject ? reason : null,
+        rejectionReason: reject ? reason.trim() : null,
       ),
       reject ? 'Request rejected.' : 'Club Head assigned.',
     );

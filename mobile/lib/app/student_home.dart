@@ -1,6 +1,7 @@
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/club_categories.dart';
 import 'package:campusconnect/features/auth/presentation/profile_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.dart';
@@ -35,11 +36,6 @@ class _StudentHomeState extends State<StudentHome> {
       0 => _StudentDashboardView(
         onOpenClubs: () => _setTab(1),
         onOpenCalendar: () => _setTab(2),
-        onOpenBookings: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const MyEventsScreen(eventsOnlyOnOpen: true),
-          ),
-        ),
         onOpenProfile: () => _setTab(3),
       ),
       1 => const ClubsScreen(),
@@ -54,13 +50,11 @@ class _StudentDashboardView extends StatefulWidget {
   const _StudentDashboardView({
     required this.onOpenClubs,
     required this.onOpenCalendar,
-    required this.onOpenBookings,
     required this.onOpenProfile,
   });
 
   final VoidCallback onOpenClubs;
   final VoidCallback onOpenCalendar;
-  final VoidCallback onOpenBookings;
   final VoidCallback onOpenProfile;
 
   @override
@@ -75,7 +69,8 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
   int _totalClubs = 0;
   int? _pendingApplications;
   List<EventReservation> _reservations = [];
-  CampusEvent? _featuredEvent;
+  List<_ClubUpcomingEvent> _publicUpcomingEvents = [];
+  String? _eventDiscoveryError;
 
   List<EventReservation> get _upcomingReservations => _reservations
       .where(
@@ -105,9 +100,14 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
     try {
       final token = await session.authenticated((t) async => t);
 
-      // Load clubs list and total
+      // Load all visible clubs so discovery is not restricted to page one.
       final clubPage = await session.api.clubs(token, page: 1);
-      _clubs = clubPage.clubs;
+      _clubs = [...clubPage.clubs];
+      for (var page = 2; _clubs.length < clubPage.total; page++) {
+        final nextPage = await session.api.clubs(token, page: page);
+        if (nextPage.clubs.isEmpty) break;
+        _clubs.addAll(nextPage.clubs);
+      }
       _totalClubs = clubPage.total;
 
       // Load active reservations
@@ -141,32 +141,43 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
         _pendingApplications = null;
       }
 
-      final now = DateTime.now();
-      final hasUpcomingBooking = _reservations.any(
-        (reservation) =>
-            reservation.status != ReservationStatus.cancelled &&
-            reservation.event.startsAt.isAfter(now),
-      );
-      CampusEvent? featured;
-
-      // Show a public club event only when there are no upcoming bookings.
-      if (!hasUpcomingBooking && _clubs.isNotEmpty) {
+      // Club details expose only approved, published upcoming events for
+      // approved active clubs. This discovery list is independent of bookings.
+      final publicEvents = <_ClubUpcomingEvent>[];
+      var successfulClubQueries = 0;
+      for (final club in _clubs) {
         try {
-          final details = await session.api.clubDetails(token, _clubs.first.id);
-          for (final event in details.events) {
-            if (event.startsAt.isAfter(now)) {
-              featured = event;
-              break;
-            }
+          var details = await session.api.clubDetails(token, club.id);
+          successfulClubQueries++;
+          final clubEvents = [...details.events];
+          for (var page = 2; clubEvents.length < details.total; page++) {
+            details = await session.api.clubDetails(token, club.id, page: page);
+            if (details.events.isEmpty) break;
+            clubEvents.addAll(details.events);
           }
+          publicEvents.addAll(
+            clubEvents.map((event) => _ClubUpcomingEvent(club, event)),
+          );
         } catch (_) {
-          // Gracefully continue without featured event
+          // Keep the home screen useful when one club's event request fails.
         }
       }
+      final now = DateTime.now();
+      final uniqueEvents = <String, _ClubUpcomingEvent>{};
+      for (final item in publicEvents) {
+        if (item.event.startsAt.isAfter(now)) {
+          uniqueEvents.putIfAbsent(item.event.id, () => item);
+        }
+      }
+      final sortedPublicEvents = uniqueEvents.values.toList()
+        ..sort((a, b) => a.event.startsAt.compareTo(b.event.startsAt));
 
       if (!mounted) return;
       setState(() {
-        _featuredEvent = featured;
+        _publicUpcomingEvents = sortedPublicEvents;
+        _eventDiscoveryError = _clubs.isNotEmpty && successfulClubQueries == 0
+            ? 'Could not load upcoming events. Please retry.'
+            : null;
         _loading = false;
       });
     } on ApiFailure catch (err) {
@@ -275,46 +286,14 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _HomeNavigationCard(
-                          key: const ValueKey('home-open-calendar'),
-                          icon: Icons.calendar_month_outlined,
-                          title: 'Calendar',
-                          subtitle: 'View campus dates',
-                          onPressed: widget.onOpenCalendar,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _HomeNavigationCard(
-                          key: const ValueKey('home-open-bookings'),
-                          icon: Icons.confirmation_num_outlined,
-                          title: 'My Bookings',
-                          subtitle: 'Manage reservations',
-                          onPressed: widget.onOpenBookings,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-
-                  // The summary and reservation states come from the backend.
+                  // Public event discovery is distinct from personal bookings.
                   CampusSectionHeader(
                     title: 'Upcoming Events',
                     actionLabel: 'View all',
                     onAction: widget.onOpenCalendar,
                   ),
                   const SizedBox(height: 8),
-                  if (_reservationError == null &&
-                      _upcomingReservations.isEmpty &&
-                      _featuredEvent != null) ...[
-                    _buildFeaturedCard(context, _featuredEvent!),
-                  ] else ...[
-                    _buildUpcomingEventsList(context),
-                  ],
+                  _buildUpcomingEventsList(context),
 
                   const SizedBox(height: 26),
 
@@ -383,10 +362,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: CampusPhotoBanner(
-            imageAsset: 'assets/images/campus/campus-header-reference.jpg',
-            imageDescription:
-                'Illustrative campus image from the approved design reference',
+          child: CampusGradientBanner(
             height: 158,
             padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
             child: Column(
@@ -421,65 +397,8 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
     );
   }
 
-  Widget _buildFeaturedCard(BuildContext context, CampusEvent event) {
-    final theme = Theme.of(context);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openEvent(event),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  width: 74,
-                  height: 74,
-                  child: _eventArtwork(event.title),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      event.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      event.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${_formatTime(event.startsAt)} at ${event.venue}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: CampusColors.purple,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildUpcomingEventsList(BuildContext context) {
-    if (_reservationError case final error?) {
+    if (_eventDiscoveryError case final error?) {
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -497,9 +416,8 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
         ),
       );
     }
-    final upcoming = _upcomingReservations;
-    if (upcoming.isEmpty) {
-      return Card(
+    if (_publicUpcomingEvents.isEmpty) {
+      final emptyState = Card(
         color: Colors.white,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
@@ -526,7 +444,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'No upcoming reservations',
+                          'No upcoming events',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
@@ -535,7 +453,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'Explore clubs and reserve your place.',
+                          'Check back soon for new campus activities.',
                           style: TextStyle(
                             fontSize: 12,
                             color: CampusColors.inkMuted,
@@ -557,20 +475,31 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
           ),
         ),
       );
+      return _reservationError == null
+          ? emptyState
+          : Column(
+              children: [
+                emptyState,
+                const SizedBox(height: 8),
+                CampusFeedback(
+                  'Could not load your reservations. Please retry.',
+                  icon: Icons.error_outline,
+                  retry: _loading ? null : _load,
+                  retryLabel: 'Retry booking status',
+                ),
+              ],
+            );
     }
 
-    final uniqueByEvent = <String, EventReservation>{};
-    for (final reservation in upcoming) {
-      uniqueByEvent.putIfAbsent(reservation.event.id, () => reservation);
-    }
-    final displayEvents = uniqueByEvent.values.take(3).toList();
+    final displayEvents = _publicUpcomingEvents.take(3).toList();
     return Column(
       children: [
-        for (final reservation in displayEvents)
+        for (final listing in displayEvents)
           Card(
+            key: ValueKey('home-event-${listing.event.id}'),
             margin: const EdgeInsets.only(bottom: 10),
             child: InkWell(
-              onTap: () => _openEvent(reservation.event),
+              onTap: () => _openEvent(listing.event),
               borderRadius: BorderRadius.circular(16),
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -581,7 +510,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                       child: SizedBox(
                         width: 74,
                         height: 74,
-                        child: _eventArtwork(reservation.event.title),
+                        child: _eventArtwork(listing.event.title),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -590,7 +519,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            reservation.event.title,
+                            listing.event.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -601,7 +530,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${_formatMonthDay(reservation.event.startsAt)} · ${_formatTime(reservation.event.startsAt)} · ${reservation.event.venue}',
+                            '${_formatMonthDay(listing.event.startsAt)} · ${_formatTime(listing.event.startsAt)} · ${listing.event.venue}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -611,7 +540,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            reservation.event.description,
+                            listing.event.description,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -620,7 +549,21 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          CampusStatus(reservationLabel(reservation)),
+                          Text(
+                            listing.club.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: CampusColors.purple,
+                            ),
+                          ),
+                          if (_reservationFor(listing.event.id)
+                              case final reservation?) ...[
+                            const SizedBox(height: 6),
+                            CampusStatus(reservationLabel(reservation)),
+                          ],
                         ],
                       ),
                     ),
@@ -629,8 +572,24 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
               ),
             ),
           ),
+        if (_reservationError != null) ...[
+          const SizedBox(height: 4),
+          CampusFeedback(
+            'Could not load your reservations. Please retry.',
+            icon: Icons.error_outline,
+            retry: _loading ? null : _load,
+            retryLabel: 'Retry booking status',
+          ),
+        ],
       ],
     );
+  }
+
+  EventReservation? _reservationFor(String eventId) {
+    for (final reservation in _reservations) {
+      if (reservation.event.id == eventId) return reservation;
+    }
+    return null;
   }
 
   Widget _buildExploreClubsRow(BuildContext context) {
@@ -750,7 +709,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              club.category,
+                              displayClubCategory(club.category),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -786,6 +745,13 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
   }
 }
 
+class _ClubUpcomingEvent {
+  const _ClubUpcomingEvent(this.club, this.event);
+
+  final CampusClub club;
+  final CampusEvent event;
+}
+
 Widget _eventArtwork(String title) {
   final normalized = title.toLowerCase();
   final path = normalized.contains('workshop') || normalized.contains('robot')
@@ -797,64 +763,6 @@ Widget _eventArtwork(String title) {
     errorBuilder: (_, _, _) => const ColoredBox(
       color: CampusColors.lavender,
       child: Icon(Icons.event_rounded, color: CampusColors.purple),
-    ),
-  );
-}
-
-class _HomeNavigationCard extends StatelessWidget {
-  const _HomeNavigationCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onPressed,
-    super.key,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onPressed,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
-          children: [
-            Icon(icon, size: 22, color: CampusColors.purple),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: CampusColors.ink,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: CampusColors.inkMuted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     ),
   );
 }

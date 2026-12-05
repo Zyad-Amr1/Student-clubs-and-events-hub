@@ -30,7 +30,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _confirmation = TextEditingController();
 
   late bool _register = widget.initialRegistration;
-  late bool _rememberAccount = widget.savedEmail != null;
+  bool _rememberAccount = true;
   bool _submitting = false;
   String? _error;
 
@@ -126,7 +126,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       inputFormatters: humanTextFormatters,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(
-                        labelText: 'Full name',
+                        hintText: 'Full name',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                       validator: (value) {
@@ -145,7 +145,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     decoration: const InputDecoration(
-                      labelText: 'University email',
+                      hintText: 'University email',
                       prefixIcon: Icon(Icons.mail_outline_rounded),
                     ),
                     validator: (value) {
@@ -165,7 +165,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       key: const ValueKey('register-university-id'),
                       controller: _universityId,
                       decoration: const InputDecoration(
-                        labelText: 'University ID',
+                        hintText: 'University ID',
                         prefixIcon: Icon(Icons.badge_outlined),
                       ),
                       validator: (value) =>
@@ -183,7 +183,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ? const [AutofillHints.newPassword]
                         : const [AutofillHints.password],
                     decoration: const InputDecoration(
-                      labelText: 'Password',
+                      hintText: 'Password',
                       prefixIcon: Icon(Icons.lock_outline_rounded),
                     ),
                     validator: (value) {
@@ -204,7 +204,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       autocorrect: false,
                       enableSuggestions: false,
                       decoration: const InputDecoration(
-                        labelText: 'Confirm password',
+                        hintText: 'Confirm password',
                         prefixIcon: Icon(Icons.lock_outline_rounded),
                       ),
                       validator: (value) {

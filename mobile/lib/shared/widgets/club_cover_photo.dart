@@ -56,19 +56,21 @@ class ClubCoverPhoto extends StatelessWidget {
   String? _referenceCover() {
     final name = clubName?.trim().toLowerCase();
     if (name == null) return null;
-    if (name == 'ieee student branch') {
-      return 'assets/images/clubs/ieee-cover-reference.jpg';
-    }
-    if (name == 'enactus') {
-      return 'assets/images/clubs/enactus-cover-reference.jpg';
-    }
-    if (name.startsWith('aiesec')) {
-      return 'assets/images/clubs/aiesec-cover-reference.jpg';
-    }
-    if (name == 'innovatronics') {
-      return 'assets/images/clubs/robotics-header-reference.jpg';
-    }
-    return null;
+    return switch (name) {
+      'ieee student branch' => 'assets/images/gallery/technology.jpg',
+      'enactus' => 'assets/images/gallery/social-impact.jpg',
+      'aiesec' => 'assets/images/gallery/entrepreneurship.jpg',
+      'innovatronics' => 'assets/images/clubs/robotics-header-reference.jpg',
+      'cybersecurity and digital safety society' =>
+        'assets/images/events/hackathon-reference.jpg',
+      'campus sports and recreation' => 'assets/images/gallery/sports.jpg',
+      'campus creative arts collective' => 'assets/images/gallery/arts.jpg',
+      'campus automotive engineering society' =>
+        'assets/images/gallery/engineering.jpg',
+      'campus music and performance collective' =>
+        'assets/images/events/workshop-reference.jpg',
+      _ => null,
+    };
   }
 
   @override

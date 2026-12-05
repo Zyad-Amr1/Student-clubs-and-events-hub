@@ -388,7 +388,7 @@ void main() {
       expect(find.byTooltip('Search clubs'), findsNothing);
       expect(find.byTooltip('Request a new club'), findsNothing);
       expect(find.byType(ClubLogo), findsNWidgets(2));
-      expect(find.byType(ClubCoverPhoto), findsNWidgets(3));
+      expect(find.byType(ClubCoverPhoto), findsNWidgets(2));
 
       final engineering = tester.getTopLeft(
         find.byKey(const ValueKey('club-engineering')),
@@ -491,6 +491,7 @@ void main() {
     await tester.tap(find.text('Choose picture'));
     await tester.pumpAndSettle();
     expect(find.text('Picture selected'), findsOneWidget);
+    final saveProfile = find.text('Save profile');
     final profileForm = find.byKey(const ValueKey('edit-profile-form'));
     final profileScroller = find
         .descendant(
@@ -503,11 +504,12 @@ void main() {
         )
         .first;
     await tester.scrollUntilVisible(
-      find.text('Save profile'),
+      saveProfile,
       160,
       scrollable: profileScroller,
     );
-    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(saveProfile);
     await tester.pumpAndSettle();
     expect(
       transport.profileUpdates.single['picture_base64'],
@@ -519,12 +521,27 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove picture'));
     await tester.pumpAndSettle();
+    expect(find.text('Remove profile picture?'), findsOneWidget);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    final saveProfileAfterRemoval = find.text('Save profile');
+    final profileScrollerAfterRemoval = find
+        .descendant(
+          of: find.byKey(const ValueKey('edit-profile-form')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
+        .first;
     await tester.scrollUntilVisible(
-      find.text('Save profile'),
+      saveProfileAfterRemoval,
       160,
-      scrollable: profileScroller,
+      scrollable: profileScrollerAfterRemoval,
     );
-    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(saveProfileAfterRemoval);
     await tester.pumpAndSettle();
     expect(transport.profileUpdates.last['picture_base64'], isNull);
     expect(find.byType(Image), findsNothing);

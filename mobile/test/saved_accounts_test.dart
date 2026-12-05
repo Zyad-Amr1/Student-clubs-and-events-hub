@@ -92,23 +92,39 @@ void main() {
     addTearDown(session.dispose);
   });
 
-  test('opt-in is required, and credentials are scoped to the API', () async {
-    await session.signIn(student, password);
-    expect(session.signedIn, isTrue);
-    expect(session.savedAccounts, isEmpty);
-    expect(store.accountVault, isNot(contains('session-0-student')));
+  test(
+    'remembering is the default but can be opted out, and is API scoped',
+    () async {
+      await session.signIn(student, password, rememberAccount: false);
+      expect(session.signedIn, isTrue);
+      expect(session.savedAccounts, isEmpty);
+      expect(store.accountVault, isNot(contains('session-0-student')));
 
-    await session.signIn(student, password, rememberAccount: true);
-    expect(session.savedAccounts.single.email, student);
-    expect(store.accountVault, isNot(contains(password)));
+      await session.signIn(student, password, rememberAccount: true);
+      expect(session.savedAccounts.single.email, student);
+      expect(store.accountVault, isNot(contains(password)));
 
-    final otherApi = AccountApi(endpoint: 'http://10.0.2.2:9000');
-    final other = StudentSession(api: otherApi, store: store);
-    addTearDown(other.dispose);
-    await other.restore();
-    expect(other.signedIn, isFalse);
-    expect(other.savedAccounts, isEmpty);
-    expect(otherApi.checked, isEmpty);
+      final otherApi = AccountApi(endpoint: 'http://10.0.2.2:9000');
+      final other = StudentSession(api: otherApi, store: store);
+      addTearDown(other.dispose);
+      await other.restore();
+      expect(other.signedIn, isFalse);
+      expect(other.savedAccounts, isEmpty);
+      expect(otherApi.checked, isEmpty);
+    },
+  );
+
+  testWidgets('remember this account is enabled by default', (tester) async {
+    await tester.pumpWidget(
+      StudentSessionScope(
+        session: session,
+        child: const MaterialApp(home: AuthScreen()),
+      ),
+    );
+    final remember = tester.widget<CheckboxListTile>(
+      find.byKey(const ValueKey('remember-account')),
+    );
+    expect(remember.value, isTrue);
   });
 
   test(

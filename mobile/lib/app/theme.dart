@@ -110,7 +110,8 @@ abstract final class CampusConnectTheme {
     inputDecorationTheme: InputDecorationTheme(
       errorMaxLines: 10,
       helperMaxLines: 4,
-      floatingLabelBehavior: FloatingLabelBehavior.auto,
+      floatingLabelBehavior: FloatingLabelBehavior.never,
+      hintStyle: TextStyle(color: CampusColors.inkMuted, fontSize: 14),
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),

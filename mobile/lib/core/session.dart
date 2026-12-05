@@ -70,6 +70,7 @@ class SavedAccount {
     required this.fullName,
     required this.portal,
     required this.hasSession,
+    this.picture,
   });
 
   final String id;
@@ -77,6 +78,7 @@ class SavedAccount {
   final String fullName;
   final PortalRole portal;
   final bool hasSession;
+  final String? picture;
 }
 
 class _RememberedAccount {
@@ -85,6 +87,7 @@ class _RememberedAccount {
     required this.email,
     required this.fullName,
     required this.portal,
+    this.picture,
     this.token,
   });
 
@@ -93,6 +96,7 @@ class _RememberedAccount {
     email: data['email'] as String,
     fullName: data['name'] as String,
     portal: PortalRole.values.byName(data['portal'] as String),
+    picture: data['picture'] as String?,
     token: data['token'] as String?,
   );
 
@@ -100,6 +104,7 @@ class _RememberedAccount {
   final String email;
   final String fullName;
   final PortalRole portal;
+  final String? picture;
   final String? token;
 
   SavedAccount get public => SavedAccount(
@@ -108,6 +113,7 @@ class _RememberedAccount {
     fullName: fullName,
     portal: portal,
     hasSession: token != null,
+    picture: picture,
   );
 
   JsonObject toJson() => {
@@ -115,6 +121,7 @@ class _RememberedAccount {
     'email': email,
     'name': fullName,
     'portal': portal.name,
+    'picture': picture,
     'token': token,
   };
 
@@ -123,6 +130,7 @@ class _RememberedAccount {
     email: email,
     fullName: fullName,
     portal: portal,
+    picture: picture,
   );
 }
 
@@ -162,12 +170,14 @@ class StudentSession extends ChangeNotifier {
     if (account == null) return null;
     if (_profile?.id == id) return _profile?.picture;
     final token = account.token;
-    if (token == null) return null;
+    if (token == null) return account.picture;
     try {
       final profile = await api.profile(token);
-      return profile.id == id ? profile.picture : null;
+      return profile.id == id
+          ? profile.picture ?? account.picture
+          : account.picture;
     } catch (_) {
-      return null;
+      return account.picture;
     }
   }
 
@@ -240,7 +250,22 @@ class StudentSession extends ChangeNotifier {
             ? PortalRole.studentAffairs
             : PortalRole.student);
     final clubs = await _verifyPortal(token, user, choice);
-    if (select) await _writeAccounts(_accounts, expectedId);
+    final remembered = _accounts[user.id];
+    if (remembered != null) {
+      await _writeAccounts({
+        ..._accounts,
+        user.id: _RememberedAccount(
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          portal: choice,
+          picture: user.picture,
+          token: token,
+        ),
+      }, select ? expectedId : _persistedAccountId);
+    } else if (select) {
+      await _writeAccounts(_accounts, expectedId);
+    }
     _activate(token, user, choice, clubs);
   }
 
@@ -348,7 +373,7 @@ class StudentSession extends ChangeNotifier {
     String email,
     String password, {
     PortalRole? portal,
-    bool rememberAccount = false,
+    bool rememberAccount = true,
   }) => _changeSession(() => _signIn(email, password, portal, rememberAccount));
 
   Future<void> _signIn(
@@ -378,6 +403,7 @@ class StudentSession extends ChangeNotifier {
             email: user.email,
             fullName: user.fullName,
             portal: destination,
+            picture: user.picture,
             token: token,
           );
         }
@@ -415,7 +441,7 @@ class StudentSession extends ChangeNotifier {
     required String universityId,
     required String password,
     required String confirmPassword,
-    bool rememberAccount = false,
+    bool rememberAccount = true,
   }) => _changeSession(() async {
     await api.register(
       fullName: fullName.trim(),
@@ -503,6 +529,20 @@ class StudentSession extends ChangeNotifier {
       final profile = await api.updateProfile(token, data);
       if (_token != token || _profile?.id != profile.id) return;
       _profile = profile;
+      final remembered = _accounts[profile.id];
+      if (remembered != null) {
+        await _writeAccounts({
+          ..._accounts,
+          profile.id: _RememberedAccount(
+            id: profile.id,
+            email: profile.email,
+            fullName: profile.fullName,
+            portal: _portal,
+            picture: profile.picture,
+            token: token,
+          ),
+        }, _persistedAccountId);
+      }
       notifyListeners();
     });
   }
@@ -536,6 +576,7 @@ class StudentSession extends ChangeNotifier {
           email: user.email,
           fullName: user.fullName,
           portal: target,
+          picture: user.picture,
           token: token,
         ),
       }, user.id);

@@ -8,6 +8,7 @@ String? validateInputText(
   String field, {
   bool multiline = false,
   bool required = true,
+  int? maxLength,
 }) {
   if (value == null || value.isEmpty) {
     return required ? 'Enter $field.' : null;
@@ -15,6 +16,9 @@ String? validateInputText(
   final unsupported = multiline ? _unsupportedMultiline : _unsupportedInline;
   if (unsupported.hasMatch(value)) {
     return '$field contains an unsupported character. Remove it and try again.';
+  }
+  if (maxLength != null && value.length > maxLength) {
+    return '$field cannot exceed $maxLength characters.';
   }
   if (required && value.trim().isEmpty) return 'Enter $field.';
   return null;

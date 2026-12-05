@@ -237,6 +237,12 @@ class _EventRejectionDialogState extends State<_EventRejectionDialog> {
   }
 
   void _submit() {
+    if (_controller.text.length > 1000) {
+      setState(
+        () => _error = 'Rejection reason cannot exceed 1000 characters.',
+      );
+      return;
+    }
     final reason = _controller.text.trim();
     if (reason.isEmpty) {
       setState(() => _error = 'Enter a reason the Club Admin can act on.');
@@ -253,11 +259,15 @@ class _EventRejectionDialogState extends State<_EventRejectionDialog> {
       key: const ValueKey('event-rejection-reason'),
       controller: _controller,
       inputFormatters: humanTextFormatters,
-      maxLength: 1000,
       maxLines: 3,
       autofocus: true,
+      onChanged: (value) => setState(() {
+        _error = value.length > 1000
+            ? 'Rejection reason cannot exceed 1000 characters.'
+            : null;
+      }),
       decoration: InputDecoration(
-        labelText: 'Reason for rejection',
+        hintText: 'Reason for rejection',
         helperText: 'This reason will be shown to the Club Admin.',
         errorText: _error,
       ),

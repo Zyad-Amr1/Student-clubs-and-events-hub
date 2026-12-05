@@ -31,6 +31,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
   bool _loading = true;
   bool _loadingMore = false;
   String? _error;
+  String? _searchError;
 
   @override
   void initState() {
@@ -54,7 +55,21 @@ class _ClubsScreenState extends State<ClubsScreen> {
   void _criteriaChanged() {
     _debounce?.cancel();
     _generation++;
-    setState(() => _loading = true);
+    if (_searchController.text.length > 120) {
+      setState(() {
+        _searchError = 'Search cannot exceed 120 characters.';
+        _loading = false;
+        _loadingMore = false;
+        _clubs.clear();
+        _total = 0;
+        _page = 1;
+      });
+      return;
+    }
+    setState(() {
+      _searchError = null;
+      _loading = true;
+    });
     _debounce = Timer(
       const Duration(milliseconds: 250),
       () => _load(reset: true),
@@ -85,6 +100,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
         _loading = true;
         _loadingMore = false;
         _error = null;
+        _searchError = null;
       });
     } else {
       if (_loadingMore || _clubs.length >= _total) return;
@@ -139,9 +155,10 @@ class _ClubsScreenState extends State<ClubsScreen> {
   @override
   Widget build(BuildContext context) {
     final session = StudentSessionScope.of(context);
-    final categories = <String>[...clubCategories];
+    final categories = <String>[...clubDiscoveryCategories];
     for (final club in _clubs) {
-      if (!categories.contains(club.category)) categories.add(club.category);
+      final label = displayClubCategory(club.category);
+      if (!categories.contains(label)) categories.add(label);
     }
     if (!session.signedIn) {
       return Scaffold(
@@ -187,10 +204,10 @@ class _ClubsScreenState extends State<ClubsScreen> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        ClubCoverPhoto(
-                          category: 'Campus',
-                          imageAsset: 'assets/images/campus/campus-header-reference.jpg',
-                          height: bannerHeight,
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: CampusColors.gradient,
+                          ),
                         ),
                         const DecoratedBox(
                           decoration: BoxDecoration(
@@ -236,7 +253,6 @@ class _ClubsScreenState extends State<ClubsScreen> {
                                 controller: _searchController,
                                 focusNode: _searchFocus,
                                 onChanged: (_) => _criteriaChanged(),
-                                maxLength: 120,
                                 style: const TextStyle(
                                   color: CampusColors.ink,
                                   fontSize: 14,
@@ -252,7 +268,6 @@ class _ClubsScreenState extends State<ClubsScreen> {
                                         width: 44,
                                         height: 44,
                                       ),
-                                  counterText: '',
                                   suffixIcon: _searchController.text.isNotEmpty
                                       ? IconButton(
                                           tooltip: 'Clear search',
@@ -303,6 +318,17 @@ class _ClubsScreenState extends State<ClubsScreen> {
                   ],
                 ),
               ),
+              if (_searchError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _searchError!,
+                      style: const TextStyle(color: CampusColors.redFg),
+                    ),
+                  ),
+                ),
               if (_filtered)
                 Align(
                   alignment: Alignment.centerRight,
@@ -512,7 +538,7 @@ class _ClubCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    club.category,
+                    displayClubCategory(club.category),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

@@ -56,6 +56,46 @@ def _club(name, *, approval_status=ClubApprovalStatus.APPROVED, is_active=True):
     )
 
 
+def test_technology_discovery_includes_legacy_tech_and_engineering_categories(
+    auth_client, migrated_engine
+):
+    headers = _student_headers(auth_client)
+    with Session(migrated_engine) as session:
+        session.add_all(
+            [
+                Club(
+                    name="Technology Alias BDD Club",
+                    description="Technology alias regression record",
+                    category="Tech",
+                    approval_status=ClubApprovalStatus.APPROVED,
+                ),
+                Club(
+                    name="Engineering Alias BDD Club",
+                    description="Engineering alias regression record",
+                    category="Engineering",
+                    approval_status=ClubApprovalStatus.APPROVED,
+                ),
+            ]
+        )
+        session.commit()
+
+    first = auth_client.get(
+        "/api/v1/clubs",
+        params={"category": "Technology", "page": 1, "page_size": 1},
+        headers=headers,
+    )
+    second = auth_client.get(
+        "/api/v1/clubs",
+        params={"category": "Technology", "page": 2, "page_size": 1},
+        headers=headers,
+    )
+    assert first.status_code == second.status_code == 200
+    assert first.json()["total"] == second.json()["total"] == 2
+    assert first.json()["clubs"][0]["category"] in {"Tech", "Engineering"}
+    assert second.json()["clubs"][0]["category"] in {"Tech", "Engineering"}
+    assert first.json()["clubs"][0]["id"] != second.json()["clubs"][0]["id"]
+
+
 @scenario(str(FEATURE_FILE), "Approved Club Discovery")
 def test_approved_club_discovery():
     pass

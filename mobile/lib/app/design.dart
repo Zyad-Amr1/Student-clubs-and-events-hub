@@ -171,6 +171,67 @@ class CampusPhotoBanner extends StatelessWidget {
   );
 }
 
+/// A reusable purple role/banner surface for screens that do not need a photo.
+class CampusGradientBanner extends StatelessWidget {
+  const CampusGradientBanner({
+    required this.child,
+    this.height = 176,
+    this.padding = const EdgeInsets.all(20),
+    this.radius = 22,
+    super.key,
+  });
+
+  final Widget child;
+  final double height;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: SizedBox(
+      height: height,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(gradient: CampusColors.gradient),
+          ),
+          Positioned(
+            top: -54,
+            right: -18,
+            child: Container(
+              width: 154,
+              height: 154,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.13),
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 64,
+            bottom: -68,
+            child: Container(
+              width: 136,
+              height: 136,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.055),
+              ),
+            ),
+          ),
+          Padding(padding: padding, child: child),
+        ],
+      ),
+    ),
+  );
+}
+
 class CampusQuickAction extends StatelessWidget {
   const CampusQuickAction({
     required this.icon,

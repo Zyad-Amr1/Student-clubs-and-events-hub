@@ -58,6 +58,7 @@ class Club(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(String(80), nullable=False)
     logo_url: Mapped[str | None] = mapped_column(Text)
+    public_head_contact_phone: Mapped[str | None] = mapped_column(String(32))
     approval_status: Mapped[ClubApprovalStatus] = mapped_column(
         Enum(
             ClubApprovalStatus,

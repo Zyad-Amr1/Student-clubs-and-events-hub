@@ -24,6 +24,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late Future<JsonObject> _catalog;
   String? _image;
   String? _error;
+  String? _nameError;
   bool _changedImage = false;
   bool _busy = false;
 
@@ -76,8 +77,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  Future<void> _removePicture() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove profile picture?'),
+        content: const Text(
+          'Your initials will appear until you add another picture.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep picture'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirm == true) {
+      setState(() {
+        _changedImage = true;
+        _image = null;
+      });
+    }
+  }
+
   Future<void> _save() async {
-    final invalidName = validateInputText(_name.text, 'full name');
+    final invalidName = validateInputText(
+      _name.text,
+      'Full name',
+      maxLength: 120,
+    );
     if (invalidName != null) {
       setState(() => _error = invalidName);
       return;
@@ -116,13 +149,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   ) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: InputDecorator(
-      decoration: InputDecoration(labelText: label, enabled: !_busy),
+      decoration: InputDecoration(
+        enabled: !_busy,
+        prefixIcon: Icon(_academicFieldIcon(label)),
+      ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<T>(
           isExpanded: true,
           isDense: true,
           value: values.contains(value) ? value : null,
-          hint: const Text('Not specified'),
+          hint: Text(label),
           items: [
             const DropdownMenuItem(value: null, child: Text('Not specified')),
             for (final item in values)
@@ -133,6 +169,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       ),
     ),
   );
+
+  IconData _academicFieldIcon(String label) => switch (label) {
+    'Faculty' => Icons.school_outlined,
+    'Department' => Icons.account_tree_outlined,
+    'Academic year' => Icons.calendar_today_outlined,
+    _ => Icons.tune_outlined,
+  };
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -204,23 +247,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     ),
                     Wrap(
                       alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
-                        TextButton(
+                        FilledButton.icon(
                           onPressed: _busy ? null : _pick,
-                          child: Text(
+                          icon: const Icon(Icons.add_a_photo_outlined),
+                          label: Text(
                             _image == null
                                 ? 'Choose picture'
                                 : 'Picture selected',
                           ),
                         ),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                  _changedImage = true;
-                                  _image = null;
-                                }),
-                          child: const Text('Remove picture'),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _removePicture,
+                          icon: const Icon(Icons.delete_outline_rounded),
+                          label: const Text('Remove picture'),
                         ),
                       ],
                     ),
@@ -232,9 +274,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             TextField(
               controller: _name,
               inputFormatters: humanTextFormatters,
-              maxLength: 120,
+              onChanged: (value) => setState(
+                () => _nameError = validateInputText(
+                  value,
+                  'Full name',
+                  maxLength: 120,
+                ),
+              ),
               enabled: !_busy,
-              decoration: const InputDecoration(labelText: 'Full name'),
+              decoration: InputDecoration(
+                hintText: 'Full name',
+                prefixIcon: const Icon(Icons.person_outline_rounded),
+                errorText: _nameError,
+              ),
             ),
             Text('Email · ${widget.profile.email}'),
             Text('University ID · ${widget.profile.universityId}'),
@@ -301,6 +353,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 
   Future<void> _change() async {
+    if ([_current, _new, _confirm].any((field) => field.text.length > 128)) {
+      setState(() => _message = 'Passwords cannot exceed 128 characters.');
+      return;
+    }
     if (_current.text.isEmpty ||
         _new.text.length < 8 ||
         _new.text != _confirm.text) {
@@ -358,13 +414,15 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     controller: entry.value,
                     enabled: !_busy,
                     obscureText: true,
-                    maxLength: 128,
                     autocorrect: false,
                     enableSuggestions: false,
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      labelText: entry.key,
-                      counterText: '',
+                      hintText: entry.key,
                       prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      errorText: entry.value.text.length > 128
+                          ? '${entry.key} cannot exceed 128 characters.'
+                          : null,
                     ),
                   ),
                 ),

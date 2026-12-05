@@ -3,6 +3,7 @@ import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/club_categories.dart';
 import 'package:campusconnect/core/input_text.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,6 +24,9 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
   late final _description = TextEditingController(
     text: widget.club?.description ?? widget.request?.description,
   );
+  late final _headContact = TextEditingController(
+    text: widget.club?.publicHeadContactPhone ?? '',
+  );
   late final _originalCategory =
       widget.club?.category ?? widget.request?.category;
   late String? _category = _originalCategory;
@@ -35,6 +39,7 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
   void dispose() {
     _name.dispose();
     _description.dispose();
+    _headContact.dispose();
     super.dispose();
   }
 
@@ -54,6 +59,34 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
     }
   }
 
+  Future<void> _removeLogo() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove club logo?'),
+        content: const Text(
+          'The default club mark will be shown after saving.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep logo'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirm == true) {
+      setState(() {
+        _logoChanged = true;
+        _image = null;
+      });
+    }
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final session = StudentSessionScope.of(context);
@@ -63,6 +96,10 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
       'description': _description.text.trim(),
       'category': _category!,
       if (_logoChanged) 'logo_base64': _image,
+      if (club != null)
+        'public_head_contact_phone': _headContact.text.trim().isEmpty
+            ? null
+            : _headContact.text.trim(),
     };
     setState(() {
       _busy = true;
@@ -112,10 +149,39 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
               const SizedBox(height: CampusSpacing.field),
               _field(_description, 'Description', 3000, lines: 5),
               const SizedBox(height: CampusSpacing.field),
+              if (editingClub) ...[
+                TextFormField(
+                  controller: _headContact,
+                  inputFormatters: humanTextFormatters,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  decoration: const InputDecoration(
+                    hintText: 'Public Club Head phone (optional)',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                    helperText: 'Shared with students who view this club. Leave empty to keep it private.',
+                  ),
+                  validator: (value) {
+                    final phone = value?.trim() ?? '';
+                    if (phone.isEmpty) return null;
+                    if (phone.length > 32) {
+                      return 'Public contact number cannot exceed 32 characters.';
+                    }
+                    final digits = phone.replaceAll(RegExp(r'\D'), '');
+                    return RegExp(r'^\+?[0-9][0-9 ()-]*$').hasMatch(phone) &&
+                            digits.length >= 7 &&
+                            digits.length <= 15
+                        ? null
+                        : 'Enter a valid public contact number.';
+                  },
+                ),
+                const SizedBox(height: CampusSpacing.field),
+              ],
               DropdownButtonFormField<String>(
                 key: const ValueKey('club-category-choice'),
                 initialValue: _category,
-                decoration: const InputDecoration(labelText: 'Category'),
+                decoration: const InputDecoration(
+                  hintText: 'Category',
+                  prefixIcon: Icon(Icons.category_outlined),
+                ),
                 isExpanded: true,
                 items: [
                   if (_originalCategory case final legacy?
@@ -132,8 +198,9 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
               ),
               const CampusSectionHeader(title: 'Club logo'),
               Center(
-                child: UploadedImage(
-                  _logoChanged
+                child: ClubLogo(
+                  name: widget.club?.name ?? widget.request?.name ?? '',
+                  source: _logoChanged
                       ? (_image == null
                             ? null
                             : 'data:image/jpeg;base64,$_image')
@@ -141,21 +208,21 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
                 ),
               ),
               Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
-                  TextButton(
+                  FilledButton.icon(
                     onPressed: _busy ? null : _selectImage,
-                    child: Text(
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: Text(
                       _image == null ? 'Choose logo' : 'Logo selected',
                     ),
                   ),
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            _logoChanged = true;
-                            _image = null;
-                          }),
-                    child: const Text('Remove logo'),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _removeLogo,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Remove logo'),
                   ),
                 ],
               ),
@@ -186,10 +253,16 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
     controller: controller,
     inputFormatters: humanTextFormatters,
     enabled: !_busy,
-    maxLength: limit,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
     maxLines: lines,
-    decoration: InputDecoration(labelText: label),
-    validator: (value) => validateInputText(value, label, multiline: lines > 1),
+    decoration: InputDecoration(
+      hintText: label,
+      prefixIcon: Icon(
+        label == 'Description' ? Icons.notes_outlined : Icons.groups_outlined,
+      ),
+    ),
+    validator: (value) =>
+        validateInputText(value, label, multiline: lines > 1, maxLength: limit),
   );
 }
 

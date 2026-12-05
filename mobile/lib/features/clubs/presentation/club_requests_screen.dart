@@ -253,6 +253,7 @@ class _ReviewClubRequestState extends State<_ReviewClubRequest> {
   Future<List<CampusClub>>? _similar;
   bool _busy = false;
   String? _error;
+  String? _reasonLengthError;
 
   @override
   void didChangeDependencies() {
@@ -274,6 +275,13 @@ class _ReviewClubRequestState extends State<_ReviewClubRequest> {
   }
 
   Future<void> _decide(String decision) async {
+    if (decision == 'reject' && _reason.text.length > 1000) {
+      setState(
+        () => _reasonLengthError =
+            'Rejection reason cannot exceed 1000 characters.',
+      );
+      return;
+    }
     if (decision == 'reject' && _reason.text.trim().isEmpty) {
       setState(() => _error = 'Enter a rejection reason the student can see.');
       return;
@@ -349,10 +357,19 @@ class _ReviewClubRequestState extends State<_ReviewClubRequest> {
               controller: _reason,
               inputFormatters: humanTextFormatters,
               enabled: !_busy && signedIn,
-              maxLength: 1000,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Reason shown to the student if rejected',
+              onChanged: (value) => setState(() {
+                _reasonLengthError = value.length > 1000
+                    ? 'Rejection reason cannot exceed 1000 characters.'
+                    : null;
+                if (value.trim().isNotEmpty &&
+                    _error == 'Enter a rejection reason the student can see.') {
+                  _error = null;
+                }
+              }),
+              decoration: InputDecoration(
+                hintText: 'Reason shown to the student if rejected',
+                errorText: _reasonLengthError,
               ),
             ),
             if (_error != null) Text(_error!),
@@ -367,7 +384,7 @@ class _ReviewClubRequestState extends State<_ReviewClubRequest> {
                   child: const Text('Approve and publish'),
                 ),
                 OutlinedButton(
-                  onPressed: _busy || !signedIn
+                  onPressed: _busy || !signedIn || _reasonLengthError != null
                       ? null
                       : () => _decide('reject'),
                   child: const Text('Reject request'),

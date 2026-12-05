@@ -488,9 +488,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: CampusSpacing.pagePadding,
             children: [
-              CampusPhotoBanner(
-                imageAsset: 'assets/images/campus/campus-header-reference.jpg',
-                imageDescription: 'Illustrative campus calendar banner',
+              CampusGradientBanner(
                 height: 126,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18,

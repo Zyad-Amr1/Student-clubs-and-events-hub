@@ -60,10 +60,8 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
       } else {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
-            builder: (_) => AuthScreen(
-              savedEmail: account.email,
-              sessionExpired: account.hasSession,
-            ),
+            builder: (_) =>
+                AuthScreen(savedEmail: account.email, sessionExpired: true),
           ),
         );
       }
@@ -133,11 +131,7 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
               padding: const EdgeInsets.all(20),
               children: [
                 if (widget.startupChooser) ...[
-                  CampusPhotoBanner(
-                    imageAsset:
-                        'assets/images/campus/campus-header-reference.jpg',
-                    imageDescription:
-                        'Illustrative campus account chooser banner',
+                  CampusGradientBanner(
                     height: 132,
                     padding: const EdgeInsets.all(18),
                     child: Column(

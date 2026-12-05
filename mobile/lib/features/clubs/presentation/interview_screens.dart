@@ -532,7 +532,8 @@ class _DayFormState extends State<_DayForm> {
               initialValue: _duration,
               isExpanded: true,
               decoration: const InputDecoration(
-                labelText: 'Interview duration',
+                hintText: 'Interview duration',
+                prefixIcon: Icon(Icons.schedule_outlined),
               ),
               items: [
                 for (final duration in durations)
@@ -547,9 +548,7 @@ class _DayFormState extends State<_DayForm> {
             TextField(
               controller: _capacity,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Maximum applicants',
-              ),
+              decoration: const InputDecoration(hintText: 'Maximum applicants'),
             ),
             const SizedBox(height: CampusSpacing.field),
             Text(
@@ -880,6 +879,7 @@ class _CancelInterviewScreenState extends State<_CancelInterviewScreen> {
   bool _submitting = false;
   bool _stale = false;
   String? _error;
+  String? _reasonLengthError;
 
   @override
   void didChangeDependencies() {
@@ -913,6 +913,13 @@ class _CancelInterviewScreenState extends State<_CancelInterviewScreen> {
 
   Future<void> _cancel(String previewToken) async {
     final reason = _reason.text.trim();
+    if (_reason.text.length > 1000) {
+      setState(
+        () => _reasonLengthError =
+            'Cancellation reason cannot exceed 1000 characters.',
+      );
+      return;
+    }
     if (reason.isEmpty) {
       setState(() => _error = 'Enter a reason the affected students can see.');
       return;
@@ -981,10 +988,19 @@ class _CancelInterviewScreenState extends State<_CancelInterviewScreen> {
               controller: _reason,
               inputFormatters: humanTextFormatters,
               enabled: !_submitting,
-              maxLength: 1000,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Cancellation reason shown to students',
+              onChanged: (value) => setState(() {
+                _reasonLengthError = value.length > 1000
+                    ? 'Cancellation reason cannot exceed 1000 characters.'
+                    : null;
+                if (value.trim().isNotEmpty &&
+                    _error == 'Enter a reason the affected students can see.') {
+                  _error = null;
+                }
+              }),
+              decoration: InputDecoration(
+                hintText: 'Cancellation reason shown to students',
+                errorText: _reasonLengthError,
               ),
             ),
             if (_error case final error?) Text(error),
@@ -995,7 +1011,7 @@ class _CancelInterviewScreenState extends State<_CancelInterviewScreen> {
               ),
             if (_submitting) const LinearProgressIndicator(),
             FilledButton(
-              onPressed: _submitting || _stale
+              onPressed: _submitting || _stale || _reasonLengthError != null
                   ? null
                   : () => _cancel(data['preview_token'] as String),
               child: const Text('Confirm cancellation'),

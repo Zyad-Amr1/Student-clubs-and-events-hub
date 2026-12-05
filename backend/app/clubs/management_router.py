@@ -1,5 +1,6 @@
 """Club creation, decisions, and scoped editing."""
 from datetime import datetime
+import re
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedIdentity, require_roles
 from app.auth.tokens import utcnow
-from app.clubs.schemas import ClubSummary
+from app.clubs.schemas import ManagedClubProfile, ClubSummary
 from app.database import get_db
 from app.images import MAX_IMAGE_BASE64, normalized_image
 from app.input_text import validate_text
@@ -42,6 +43,25 @@ class ClubContent(BaseModel):
         if not isinstance(value, str):
             return value
         return validate_text(value, info.field_name.capitalize(), multiline=info.field_name == "description")
+
+
+class ClubProfileContent(ClubContent):
+    public_head_contact_phone: str | None = Field(default=None, max_length=32)
+
+    @field_validator("public_head_contact_phone", mode="before")
+    @classmethod
+    def validate_public_head_contact_phone(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            return value
+        phone = value.strip()
+        if not phone:
+            return None
+        digits = re.sub(r"\D", "", phone)
+        if not re.fullmatch(r"\+?[0-9][0-9 ()-]*", phone) or not 7 <= len(digits) <= 15:
+            raise ValueError("Enter a valid public contact number, or leave it empty.")
+        return phone
 
 
 class ClubProposal(ClubContent):
@@ -258,15 +278,17 @@ def _managed_club(db: Session, club_id: UUID, student_id: UUID) -> Club:
     return club
 
 
-@router.get("/club-admin/clubs/{club_id}/profile", response_model=ClubSummary)
+@router.get("/club-admin/clubs/{club_id}/profile", response_model=ManagedClubProfile)
 def managed_profile(club_id: UUID, identity: Student, db: DB):
     return _managed_club(db, club_id, identity.user.id)
 
 
-@router.put("/club-admin/clubs/{club_id}/profile", response_model=ClubSummary)
-def update_managed_profile(club_id: UUID, data: ClubContent, identity: Student, db: DB):
+@router.put("/club-admin/clubs/{club_id}/profile", response_model=ManagedClubProfile)
+def update_managed_profile(club_id: UUID, data: ClubProfileContent, identity: Student, db: DB):
     club = _managed_club(db, club_id, identity.user.id)
     _apply_content(club, data)
+    if "public_head_contact_phone" in data.model_fields_set:
+        club.public_head_contact_phone = data.public_head_contact_phone
     db.commit()
     db.refresh(club)
     return club

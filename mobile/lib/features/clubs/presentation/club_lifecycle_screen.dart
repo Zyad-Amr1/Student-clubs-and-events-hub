@@ -1,7 +1,8 @@
-import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
+import 'package:campusconnect/core/club_categories.dart';
+import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -109,14 +110,18 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
                 ],
                 const SizedBox(height: 12),
                 TextFormField(
-                  validator: (value) =>
-                      validateInputText(value, 'a reason', multiline: true),
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) => validateInputText(
+                    value,
+                    'a reason',
+                    multiline: true,
+                    maxLength: 1000,
+                  ),
                   maxLines: 3,
                   controller: _archiveReason,
                   inputFormatters: humanTextFormatters,
-                  maxLength: 1000,
                   decoration: const InputDecoration(
-                    labelText: 'Reason students will see',
+                    hintText: 'Reason students will see',
                   ),
                 ),
               ],
@@ -161,38 +166,48 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
 
   Future<void> _reactivate(JsonObject club) async {
     _reactivationReason.clear();
+    String? reasonError;
     final accepted = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        scrollable: true,
-        title: Text('Reactivate ${club['name']}?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Previously cancelled events and interviews will remain cancelled.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _reactivationReason,
-              inputFormatters: humanTextFormatters,
-              maxLength: 1000,
-              decoration: const InputDecoration(
-                labelText: 'Optional reactivation reason',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, update) => AlertDialog(
+          scrollable: true,
+          title: Text('Reactivate ${club['name']}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Previously cancelled events and interviews will remain cancelled.',
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _reactivationReason,
+                inputFormatters: humanTextFormatters,
+                onChanged: (value) => update(() {
+                  reasonError = value.length > 1000
+                      ? 'Reactivation reason cannot exceed 1000 characters.'
+                      : null;
+                }),
+                decoration: InputDecoration(
+                  hintText: 'Optional reactivation reason',
+                  errorText: reasonError,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Back'),
+            ),
+            FilledButton(
+              onPressed: reasonError != null
+                  ? null
+                  : () => Navigator.pop(dialogContext, true),
+              child: const Text('Reactivate'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Reactivate'),
-          ),
-        ],
       ),
     );
     if (accepted != true || !mounted) {
@@ -346,7 +361,7 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
           onChanged: (value) =>
               setState(() => _query = value.trim().toLowerCase()),
           decoration: const InputDecoration(
-            labelText: 'Search club names',
+            hintText: 'Search club names',
             prefixIcon: Icon(Icons.search),
           ),
         ),
@@ -368,7 +383,11 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
         for (final club in visible)
           Card(
             child: ListTile(
-              leading: UploadedImage(club['logo_url'] as String?, size: 44),
+              leading: ClubLogo(
+                name: club['name'] as String,
+                source: club['logo_url'] as String?,
+                size: 44,
+              ),
               title: Text(club['name'] as String),
               subtitle: Text(
                 [
@@ -418,8 +437,13 @@ class _ClubLifecycleScreenState extends State<ClubLifecycleScreen> {
         mainAxisSize: MainAxisSize.min,
         spacing: 12,
         children: [
-          UploadedImage(club['logo_url'] as String?, size: 56),
-          if (club['category'] case final String category) Text(category),
+          ClubLogo(
+            name: club['name'] as String,
+            source: club['logo_url'] as String?,
+            size: 56,
+          ),
+          if (club['category'] case final String category)
+            Text(displayClubCategory(category)),
           CampusStatus(club['is_active'] == true ? 'Active' : 'Archived'),
           if (club['description'] case final String description)
             Text(description),

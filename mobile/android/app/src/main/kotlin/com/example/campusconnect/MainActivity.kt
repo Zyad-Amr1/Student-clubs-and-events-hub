@@ -2,6 +2,7 @@ package com.example.campusconnect
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import java.io.ByteArrayOutputStream
 
 import android.security.keystore.KeyGenParameterSpec
@@ -45,6 +46,29 @@ class MainActivity : FlutterActivity() {
                     } catch (_: Exception) {
                         imageResult = null
                         result.error("PICKER", "Could not open image picker", null)
+                    }
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "campusconnect/contact")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "dial") {
+                    result.notImplemented()
+                } else {
+                    val number = call.argument<String>("number")?.trim()
+                    if (number.isNullOrEmpty()) {
+                        result.error("INVALID_NUMBER", "A shared contact number is required", null)
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+                            if (intent.resolveActivity(packageManager) == null) {
+                                result.error("NO_DIALER", "No phone dialer is available", null)
+                            } else {
+                                startActivity(intent)
+                                result.success(null)
+                            }
+                        } catch (_: Exception) {
+                            result.error("DIALER", "Could not open the phone dialer", null)
+                        }
                     }
                 }
             }

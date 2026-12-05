@@ -177,6 +177,7 @@ void main() {
       expect(jsonDecode(call.body!), {
         'description': 'Built by student makers',
         'category': 'Legacy Science',
+        'public_head_contact_phone': null,
       });
       return ok(clubJson);
     });
@@ -206,6 +207,7 @@ void main() {
     expect(find.text('Legacy Science'), findsOneWidget);
     final save = find.text('Save changes');
     await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(transport.calls.where((call) => call.method == 'PUT'), hasLength(1));

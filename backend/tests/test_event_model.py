@@ -98,7 +98,7 @@ def test_club_details_openapi_documents_student_only_paged_contract():
         "total",
     }
     assert set(schemas["ClubHeadSummary"]["properties"]) == {
-        "full_name", "profile_picture_url",
+        "full_name", "profile_picture_url", "public_contact_phone",
     }
     assert set(schemas["EventSummary"]["properties"]) == {
         "id",

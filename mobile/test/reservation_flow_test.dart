@@ -111,7 +111,10 @@ void main() {
         find.byKey(const ValueKey('event-$eventId')),
         120,
       );
-      await tester.tap(find.byKey(const ValueKey('event-$eventId')));
+      final clubEvent = find.byKey(const ValueKey('event-$eventId')).last;
+      await tester.ensureVisible(clubEvent);
+      await tester.pumpAndSettle();
+      await tester.tap(clubEvent);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reserve a place'));
       await tester.pumpAndSettle();
@@ -349,7 +352,11 @@ void main() {
               'total': 1,
             });
           case ('GET', '/api/v1/clubs/$clubId'):
-            return ok({'club': clubJson, 'events': [], 'total': 0});
+            return ok({
+              'club': clubJson,
+              'events': [event],
+              'total': 1,
+            });
           case ('GET', '/api/v1/me/reservations'):
             reservationRequests++;
             if (failReservations) {
@@ -399,7 +406,8 @@ void main() {
       expect(find.byType(CampusQuickAction), findsNothing);
       expect(error, findsOneWidget);
       expect(find.text('No upcoming reservations'), findsNothing);
-      final retry = find.widgetWithText(TextButton, 'Retry');
+      expect(find.byKey(ValueKey('home-event-$eventId')), findsOneWidget);
+      final retry = find.widgetWithText(TextButton, 'Retry booking status');
       expect(retry, findsOneWidget);
 
       failReservations = false;
@@ -413,6 +421,67 @@ void main() {
       expect(retry, findsNothing);
       expect(find.text('Recovered Robotics Workshop'), findsOneWidget);
       expect(find.text('Confirmed'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a student with no bookings can discover public upcoming events',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final eventTime = DateTime.now().add(const Duration(days: 10));
+      final event = {
+        'id': eventId,
+        'club_id': clubId,
+        'title': 'Open Campus Robotics Demo',
+        'description': 'Try the club robots.',
+        'venue': 'Engineering Hall',
+        'starts_at': eventTime.toUtc().toIso8601String(),
+        'ends_at': null,
+        'seat_capacity': 20,
+      };
+      var reservationRequests = 0;
+      final transport = FakeApiTransport((call) {
+        switch ((call.method, call.uri.path)) {
+          case ('GET', '/api/v1/auth/me'):
+            return ok(profileJson);
+          case ('GET', '/api/v1/clubs'):
+            return ok({
+              'clubs': [clubJson],
+              'page': 1,
+              'page_size': 20,
+              'total': 1,
+            });
+          case ('GET', '/api/v1/clubs/$clubId'):
+            return ok({
+              'club': clubJson,
+              'events': [event],
+              'total': 1,
+            });
+          case ('GET', '/api/v1/me/reservations'):
+            reservationRequests++;
+            return ok({'reservations': []});
+          default:
+            fail('Unexpected request: ${call.method} ${call.uri.path}');
+        }
+      });
+
+      await tester.pumpWidget(
+        CampusConnectApp(
+          api: CampusApi(transport: transport),
+          tokenStore: MemoryTokenStore()..token = 'student-test-token',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+
+      expect(reservationRequests, 1);
+      expect(find.text('Open Campus Robotics Demo'), findsOneWidget);
+      expect(find.byKey(ValueKey('home-event-$eventId')), findsOneWidget);
+      expect(find.text('No upcoming events'), findsNothing);
+      expect(find.text('No upcoming reservations'), findsNothing);
+      expect(find.text('Confirmed'), findsNothing);
     },
   );
 }

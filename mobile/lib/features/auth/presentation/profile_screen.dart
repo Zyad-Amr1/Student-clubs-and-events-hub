@@ -121,17 +121,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               clipBehavior: Clip.antiAlias,
               child: DecoratedBox(
                 decoration: const BoxDecoration(
-                  image: DecorationImage(
-                    image: AssetImage(
-                      'assets/images/campus/campus-header-reference.jpg',
-                    ),
-                    fit: BoxFit.cover,
-                  ),
-                  gradient: LinearGradient(
-                    colors: [Color(0xF2492078), Color(0xB7492078)],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
+                  gradient: CampusColors.gradient,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
@@ -209,8 +199,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       if (_hasClub) ...[
                         const SizedBox(height: 10),
-                        OutlinedButton.icon(
+                        FilledButton.icon(
                           onPressed: _switching ? null : _manage,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: CampusColors.purpleDark,
+                          ),
                           icon: const Icon(Icons.admin_panel_settings_outlined),
                           label: const Text('Manage My Club'),
                         ),

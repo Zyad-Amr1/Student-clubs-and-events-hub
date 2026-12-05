@@ -85,7 +85,15 @@ def browse_clubs(
         # autoescape protects literal % and _ characters from SQL LIKE wildcard behavior.
         visible.append(Club.name.icontains(name_term, autoescape=True))
     if category is not None and (category_term := category.strip()):
-        visible.append(func.lower(Club.category) == category_term.lower())
+        normalized_category = category_term.casefold()
+        if normalized_category == "technology":
+            # Keep historical category identifiers intact while presenting
+            # Tech and Engineering as one student-facing discovery category.
+            visible.append(
+                func.lower(Club.category).in_(("tech", "technology", "engineering"))
+            )
+        else:
+            visible.append(func.lower(Club.category) == normalized_category)
 
     # Count after applying *all* filters and before page slicing.
     total = db.scalar(select(func.count()).select_from(Club).where(*visible)) or 0
@@ -176,7 +184,12 @@ def get_club_details(
         page=page,
         page_size=page_size,
         total=total,
-        club_head=ClubHeadSummary(full_name=head_name, profile_picture_url=head_picture)
-        if head_name is not None else None,
+        club_head=ClubHeadSummary(
+            full_name=head_name,
+            profile_picture_url=head_picture,
+            public_contact_phone=club.public_head_contact_phone,
+        )
+        if head_name is not None
+        else None,
         club_head_availability="occupied" if head_name is not None else "pending" if has_pending else "vacant",
     )

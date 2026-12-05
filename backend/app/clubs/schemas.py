@@ -48,6 +48,11 @@ class EventSummary(BaseModel):
 class ClubHeadSummary(BaseModel):
     full_name: str
     profile_picture_url: str | None
+    public_contact_phone: str | None = None
+
+
+class ManagedClubProfile(ClubSummary):
+    public_head_contact_phone: str | None = None
 
 
 class ClubDetailsResponse(BaseModel):

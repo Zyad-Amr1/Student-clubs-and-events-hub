@@ -3,12 +3,14 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/club_categories.dart';
 import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
 import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:campusconnect/features/events/presentation/student_event_details_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ClubDetailsScreen extends StatefulWidget {
@@ -211,7 +213,9 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                                                     vertical: 4,
                                                   ),
                                               child: Text(
-                                                club.category,
+                                                displayClubCategory(
+                                                  club.category,
+                                                ),
                                                 style: const TextStyle(
                                                   color:
                                                       CampusColors.purpleDark,
@@ -257,7 +261,6 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                     const SizedBox(height: 8),
                     const CampusSectionHeader(title: 'Club Head'),
                     _buildClubHead(club),
-                    const CampusSectionHeader(title: 'Gallery'),
                     ClubGallery(clubId: club.id),
                     const CampusSectionHeader(title: 'Upcoming events'),
                     if (_events.isEmpty)
@@ -379,20 +382,26 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
     final head = _details?.clubHead;
     if (head != null) {
       return Card(
-        child: ListTile(
+        child: InkWell(
           key: const ValueKey('public-club-head'),
-          leading: CircleAvatar(
-            radius: 22,
-            backgroundColor: CampusColors.lavender,
-            child: ClipOval(
-              child: UploadedImage(
-                head.profilePictureUrl,
-                size: 44,
-                placeholder: ProfileInitials(head.fullName, size: 44),
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _showClubHeadContact(club, head),
+          child: ListTile(
+            leading: CircleAvatar(
+              radius: 22,
+              backgroundColor: CampusColors.lavender,
+              child: ClipOval(
+                child: UploadedImage(
+                  head.profilePictureUrl,
+                  size: 44,
+                  placeholder: ProfileInitials(head.fullName, size: 44),
+                ),
               ),
             ),
+            title: Text(head.fullName),
+            subtitle: const Text('Club Head · View public contact'),
+            trailing: const Icon(Icons.chevron_right_rounded),
           ),
-          title: Text(head.fullName),
         ),
       );
     }
@@ -428,6 +437,99 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
         return const SizedBox.shrink();
     }
   }
+
+  Future<void> _showClubHeadContact(
+    CampusClub club,
+    PublicClubHead head,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: CampusColors.lavender,
+                  child: ClipOval(
+                    child: UploadedImage(
+                      head.profilePictureUrl,
+                      size: 60,
+                      placeholder: ProfileInitials(head.fullName, size: 60),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        head.fullName,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 3),
+                      Text('${club.name} · Club Head'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            if (head.publicContactPhone case final phone?) ...[
+              SelectableText(phone, key: const ValueKey('club-head-phone')),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: phone));
+                      if (sheetContext.mounted) {
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                          const SnackBar(content: Text('Phone number copied.')),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.copy_rounded),
+                    label: const Text('Copy number'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      try {
+                        await const MethodChannel('campusconnect/contact')
+                            .invokeMethod<void>('dial', {'number': phone});
+                      } on PlatformException {
+                        if (sheetContext.mounted) {
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            const SnackBar(
+                              content: Text('The phone dialer is unavailable.'),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.call_outlined),
+                    label: const Text('Call'),
+                  ),
+                ],
+              ),
+            ] else
+              const CampusFeedback(
+                'The Club Head has not shared a contact number.',
+                icon: Icons.visibility_off_outlined,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   String _formatEventTime(BuildContext context, DateTime time) {
     final local = time.toLocal();

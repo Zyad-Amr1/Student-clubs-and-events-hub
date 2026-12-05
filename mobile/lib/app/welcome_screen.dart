@@ -144,33 +144,19 @@ class _WelcomeHero extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     children: [
       const Positioned.fill(
-        child: ShaderMask(
-          shaderCallback: _photoMask,
-          blendMode: BlendMode.dstIn,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image(
-                image: AssetImage('assets/images/campus-hero.png'),
-                alignment: Alignment.centerRight,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Color(0xF33B126F),
-                      Color(0xAE3B126F),
-                      Color(0x503B126F),
-                    ],
-                    stops: [0, 0.64, 1],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(gradient: CampusColors.gradient),
         ),
+      ),
+      const Positioned(
+        right: -54,
+        top: -76,
+        child: _WelcomeAccent(size: 238, opacity: 0.10),
+      ),
+      const Positioned(
+        right: 80,
+        bottom: -116,
+        child: _WelcomeAccent(size: 208, opacity: 0.08),
       ),
       ConstrainedBox(
         constraints: BoxConstraints(minHeight: minHeight),
@@ -220,16 +206,24 @@ class _WelcomeHero extends StatelessWidget {
       ),
     ],
   );
+}
 
-  static Shader _photoMask(Rect bounds) => const LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [
-      Colors.transparent,
-      Colors.white,
-      Colors.white,
-      Colors.transparent,
-    ],
-    stops: [0, 0.23, 0.75, 1],
-  ).createShader(bounds);
+class _WelcomeAccent extends StatelessWidget {
+  const _WelcomeAccent({required this.size, required this.opacity});
+
+  final double size;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(
+        color: Colors.white.withValues(alpha: opacity),
+        width: 2,
+      ),
+    ),
+  );
 }

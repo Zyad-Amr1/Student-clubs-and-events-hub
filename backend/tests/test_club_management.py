@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.main import app
 from test_event_creation import (
@@ -49,6 +50,7 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     assert details.json()["club_head_availability"] == "occupied"
     assert details.json()["club_head"] == {
         "full_name": "Synthetic Regular Student", "profile_picture_url": None,
+        "public_contact_phone": None,
     }
     tech_clubs = draft_client.get("/api/v1/clubs?category=Tech", headers=other).json()["clubs"]
     assert club_id in {club["id"] for club in tech_clubs}
@@ -60,13 +62,44 @@ def test_club_request_workflow_and_scope(draft_client, scenario):
     assert draft_client.post(f"{own_path}/withdraw", headers=student).status_code == 409
 
     published = f"/api/v1/club-admin/clubs/{club_id}/profile"
-    profile = {"description": "Updated club details", "category": "Engineering"}
+    profile = {
+        "description": "Updated club details",
+        "category": "Engineering",
+        "public_head_contact_phone": "+20 100 123 4567",
+    }
     assert draft_client.put(published, headers=other, json=profile).status_code == 404
     assert draft_client.put(published, headers=student, json={**profile, "name": "Rename"}).status_code == 422
     updated = draft_client.put(published, headers=student, json=profile)
     assert updated.status_code == 200, updated.text
     assert updated.json()["name"] == "Demo Space Society"
     assert updated.json()["description"] == profile["description"]
+    assert updated.json()["public_head_contact_phone"] == profile[
+        "public_head_contact_phone"
+    ]
+    public_details = draft_client.get(f"/api/v1/clubs/{club_id}", headers=other)
+    assert public_details.status_code == 200
+    assert public_details.json()["club_head"]["public_contact_phone"] == profile[
+        "public_head_contact_phone"
+    ]
+    public_browse = draft_client.get("/api/v1/clubs", headers=other)
+    assert "public_head_contact_phone" not in public_browse.json()["clubs"][0]
+    invalid_phone = draft_client.put(
+        published,
+        headers=student,
+        json={**profile, "public_head_contact_phone": "call me"},
+    )
+    assert invalid_phone.status_code == 422
+    too_long_phone = draft_client.put(
+        published,
+        headers=student,
+        json={**profile, "public_head_contact_phone": "1" * 33},
+    )
+    assert too_long_phone.status_code == 422
+    assert draft_client.put(
+        published,
+        headers=student,
+        json={**profile, "public_head_contact_phone": None},
+    ).json()["public_head_contact_phone"] is None
 
     second = draft_client.post(my, headers=student, json={**data, "name": "Other Society"})
     assert second.status_code == 201, second.text
@@ -100,6 +133,37 @@ def test_canonical_category_and_legacy_profile_retention(draft_client, draft_tes
         "description": "Other", "category": "Technology",
     })
     assert wrong.status_code == 422
+
+
+def test_technology_discovery_combines_tech_and_engineering_across_pages(
+    draft_client, draft_test_engine, scenario
+):
+    ids, headers = scenario["ids"], scenario["headers"]
+    with draft_test_engine.begin() as connection:
+        connection.execute(
+            text("UPDATE clubs SET category='Tech' WHERE id=:club"),
+            {"club": ids["club"]},
+        )
+        connection.execute(
+            text("UPDATE clubs SET category='Engineering' WHERE id=:club"),
+            {"club": ids["other"]},
+        )
+
+    first = draft_client.get(
+        "/api/v1/clubs",
+        params={"category": "Technology", "page": 1, "page_size": 1},
+        headers=headers["student"],
+    )
+    second = draft_client.get(
+        "/api/v1/clubs",
+        params={"category": "Technology", "page": 2, "page_size": 1},
+        headers=headers["student"],
+    )
+    assert first.status_code == second.status_code == 200
+    assert first.json()["total"] == second.json()["total"] == 2
+    assert {first.json()["clubs"][0]["id"], second.json()["clubs"][0]["id"]} == {
+        str(ids["club"]), str(ids["other"]),
+    }
 
 
 def test_approval_and_withdrawal_have_one_winner(draft_client, scenario):

@@ -288,42 +288,53 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
                       key: const ValueKey('draft-title'),
                       controller: _title,
                       inputFormatters: humanTextFormatters,
-                      validator: (text) =>
-                          validateInputText(text, 'Event title'),
-                      maxLength: 160,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: (text) => validateInputText(
+                        text,
+                        'Event title',
+                        maxLength: 160,
+                      ),
                       decoration: const InputDecoration(
-                        labelText: 'Event title',
+                        hintText: 'Event title',
+                        prefixIcon: Icon(Icons.event_note_outlined),
                       ),
                     ),
                     TextFormField(
                       key: const ValueKey('draft-description'),
                       controller: _description,
                       inputFormatters: humanTextFormatters,
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
                       validator: (text) => validateInputText(
                         text,
                         'Description',
                         multiline: true,
+                        maxLength: 10000,
                       ),
-                      maxLength: 10000,
                       maxLines: 3,
                       decoration: const InputDecoration(
-                        labelText: 'Description',
+                        hintText: 'Description',
+                        prefixIcon: Icon(Icons.notes_outlined),
                       ),
                     ),
                     TextFormField(
                       key: const ValueKey('draft-venue'),
                       controller: _venue,
                       inputFormatters: humanTextFormatters,
-                      validator: (text) => validateInputText(text, 'Venue'),
-                      maxLength: 200,
-                      decoration: const InputDecoration(labelText: 'Venue'),
+                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      validator: (text) =>
+                          validateInputText(text, 'Venue', maxLength: 200),
+                      decoration: const InputDecoration(
+                        hintText: 'Venue',
+                        prefixIcon: Icon(Icons.place_outlined),
+                      ),
                     ),
                     TextFormField(
                       key: const ValueKey('draft-capacity'),
                       controller: _capacity,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
-                        labelText: 'Seat capacity',
+                        hintText: 'Seat capacity',
+                        prefixIcon: Icon(Icons.event_seat_outlined),
                       ),
                     ),
                   ],

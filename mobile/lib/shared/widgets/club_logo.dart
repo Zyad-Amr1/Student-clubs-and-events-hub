@@ -48,19 +48,6 @@ class ClubLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bytes = _imageBytes();
-    Widget initials() => Center(
-      child: Text(
-        _initials,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        style: TextStyle(
-          color: CampusColors.purpleDark,
-          fontSize: size * 0.3,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-
     return Container(
       width: size,
       height: size,
@@ -71,13 +58,99 @@ class ClubLogo extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: bytes == null
-          ? ColoredBox(color: CampusColors.lavender, child: initials())
+          ? _DemoClubBrandMark(name: name, size: size, fallback: _initials)
           : Image.memory(
               bytes,
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) =>
-                  ColoredBox(color: CampusColors.lavender, child: initials()),
+              errorBuilder: (_, _, _) => _DemoClubBrandMark(
+                name: name,
+                size: size,
+                fallback: _initials,
+              ),
             ),
+    );
+  }
+}
+
+class _DemoClubBrandMark extends StatelessWidget {
+  const _DemoClubBrandMark({
+    required this.name,
+    required this.size,
+    required this.fallback,
+  });
+
+  final String name;
+  final double size;
+  final String fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = name.trim().toLowerCase();
+    final (label, icon, color) = switch (key) {
+      'ieee student branch' => (
+        'IEEE',
+        Icons.electrical_services_rounded,
+        const Color(0xFF1769AA),
+      ),
+      'enactus' => ('ENACTUS', Icons.eco_outlined, const Color(0xFF0B7756)),
+      'aiesec' => ('AIESEC', Icons.public_rounded, const Color(0xFF0879B9)),
+      'innovatronics' => (
+        'INNOVA',
+        Icons.precision_manufacturing_outlined,
+        const Color(0xFF572B89),
+      ),
+      'cybersecurity and digital safety society' => (
+        'CYBER',
+        Icons.shield_outlined,
+        const Color(0xFF263A5B),
+      ),
+      'campus sports and recreation' => (
+        'SPORT',
+        Icons.sports_soccer_outlined,
+        const Color(0xFFB84042),
+      ),
+      'campus creative arts collective' => (
+        'ARTS',
+        Icons.palette_outlined,
+        const Color(0xFF9E4F78),
+      ),
+      'campus automotive engineering society' => (
+        'AUTO',
+        Icons.directions_car_filled_outlined,
+        const Color(0xFF3B4B59),
+      ),
+      'campus music and performance collective' => (
+        'MUSIC',
+        Icons.graphic_eq_rounded,
+        const Color(0xFFB04E39),
+      ),
+      _ => (fallback, Icons.groups_2_outlined, CampusColors.purple),
+    };
+    final iconSize = size * 0.43;
+    return ColoredBox(
+      color: color.withValues(alpha: 0.09),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: iconSize, color: color),
+            if (size >= 42) ...[
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                style: TextStyle(
+                  color: color,
+                  fontSize: size * 0.14,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: size * 0.005,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

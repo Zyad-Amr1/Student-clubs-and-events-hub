@@ -136,9 +136,7 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
         child: ListView(
           padding: CampusSpacing.pagePadding,
           children: [
-            CampusPhotoBanner(
-              imageAsset: 'assets/images/campus/campus-header-reference.jpg',
-              imageDescription: 'Illustrative campus portal banner',
+            CampusGradientBanner(
               height: 126,
               padding: const EdgeInsets.all(16),
               child: Column(

@@ -127,6 +127,7 @@ class CampusClub {
     required this.description,
     required this.category,
     this.logoUrl,
+    this.publicHeadContactPhone,
   });
 
   final String id;
@@ -134,6 +135,7 @@ class CampusClub {
   final String description;
   final String category;
   final String? logoUrl;
+  final String? publicHeadContactPhone;
 
   factory CampusClub.fromJson(JsonObject json) => CampusClub(
     id: json['id'] as String,
@@ -141,6 +143,7 @@ class CampusClub {
     description: json['description'] as String,
     category: json['category'] as String,
     logoUrl: json['logo_url'] as String?,
+    publicHeadContactPhone: json['public_head_contact_phone'] as String?,
   );
 }
 
@@ -285,14 +288,20 @@ class ClubPage {
 }
 
 class PublicClubHead {
-  const PublicClubHead({required this.fullName, this.profilePictureUrl});
+  const PublicClubHead({
+    required this.fullName,
+    this.profilePictureUrl,
+    this.publicContactPhone,
+  });
 
   final String fullName;
   final String? profilePictureUrl;
+  final String? publicContactPhone;
 
   factory PublicClubHead.fromJson(JsonObject json) => PublicClubHead(
     fullName: json['full_name'] as String,
     profilePictureUrl: json['profile_picture_url'] as String?,
+    publicContactPhone: json['public_contact_phone'] as String?,
   );
 }
 
