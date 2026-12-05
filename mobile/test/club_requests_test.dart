@@ -138,7 +138,7 @@ void main() {
     expect(find.text('Withdraw'), findsOneWidget);
   });
 
-  testWidgets('Clubs opens the same request form with canonical categories', (
+  testWidgets('Explore Clubs keeps new club requests out of discovery', (
     tester,
   ) async {
     final transport = FakeApiTransport((call) {
@@ -164,14 +164,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Clubs'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('clubs-request-new-club')));
-    await tester.pumpAndSettle();
-    expect(find.byType(ClubManagementForm), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('club-category-choice')));
-    await tester.pumpAndSettle();
-    for (final category in ['Tech', 'Engineering', 'Arts', 'Sports']) {
-      expect(find.text(category), findsOneWidget);
-    }
+    expect(find.byKey(const ValueKey('clubs-request-new-club')), findsNothing);
   });
 
   testWidgets('Editing a profile preserves its legacy category as entered', (

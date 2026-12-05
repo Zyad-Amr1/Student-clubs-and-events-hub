@@ -8,7 +8,6 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
 import 'package:campusconnect/shared/widgets/club_logo.dart';
-import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ClubsScreen extends StatefulWidget {
@@ -160,25 +159,6 @@ class _ClubsScreenState extends State<ClubsScreen> {
                 'Explore Clubs',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
               ),
-              actions: [
-                IconButton.filledTonal(
-                  key: const ValueKey('clubs-request-new-club'),
-                  tooltip: 'Request a new club',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          const ClubRequestsScreen(openNewRequest: true),
-                    ),
-                  ),
-                  style: IconButton.styleFrom(
-                    foregroundColor: CampusColors.purple,
-                    backgroundColor: CampusColors.lavender,
-                    minimumSize: const Size.square(48),
-                  ),
-                  icon: const Icon(Icons.add_rounded),
-                ),
-                const SizedBox(width: 8),
-              ],
               bottom: const PreferredSize(
                 preferredSize: Size.fromHeight(1),
                 child: Divider(height: 1, color: CampusColors.line),
