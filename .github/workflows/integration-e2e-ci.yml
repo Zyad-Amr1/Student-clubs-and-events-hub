@@ -1,0 +1,157 @@
+name: Cross-component integration and reproducible setup
+
+on:
+  push:
+    branches:
+      - qa/integrated-release-20261125
+      - test/seif-integration-ci
+    paths:
+      - "backend/**"
+      - "features/**"
+      - "mobile/**"
+      - ".github/workflows/integration-e2e-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "features/**"
+      - "mobile/**"
+      - ".github/workflows/integration-e2e-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  reproducible-setup-and-bdd:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: campusconnect_auth_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1:55483:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d campusconnect_auth_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Verify reproducible Alembic upgrade, check, downgrade, and re-upgrade
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql+psycopg://postgres@127.0.0.1:55483/campusconnect_auth_test"
+        run: |
+          python -m alembic current
+          python -m alembic upgrade head
+          python -m alembic current | grep -q "0013_club_head_requests (head)"
+          python -m alembic check
+          python -m alembic downgrade base
+          python -m alembic upgrade head
+          python -m alembic downgrade base
+          python -c "
+          from sqlalchemy import create_engine, text
+          from app.config import get_database_url
+          engine = create_engine(get_database_url())
+          with engine.begin() as conn:
+              conn.execute(text('DROP TABLE IF EXISTS alembic_version'))
+          engine.dispose()
+          "
+      - name: Run executable BDD tests (existing + cross-workflow integration)
+        working-directory: backend
+        env:
+          CAMPUSCONNECT_AUTH_TEST_PG_PORT: "55483"
+        run: |
+          python -m pytest tests/bdd/test_club_discovery_bdd.py tests/bdd/test_cross_workflow_integration_bdd.py -v
+
+  flutter-fastapi-postgres-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: campusconnect_auth_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1:55483:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d campusconnect_auth_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Migrate disposable PostgreSQL 18 and provision Student Affairs
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql+psycopg://postgres@127.0.0.1:55483/campusconnect_auth_test"
+        run: |
+          python -m alembic upgrade head
+          python -c "
+          from sqlalchemy.orm import Session
+          from app.auth.accounts import create_account
+          from app.auth.schemas import AccountCreationInput
+          from app.database import get_engine
+          from app.models.user import AccountType
+          with Session(get_engine()) as db:
+              create_account(
+                  db,
+                  AccountCreationInput(
+                      full_name='CI Affairs Officer',
+                      email='ci-affairs@example.edu',
+                      university_id='CI-AFFAIRS-01',
+                      password='CiAffairsPass#2026!',
+                      confirm_password='CiAffairsPass#2026!',
+                  ),
+                  AccountType.STUDENT_AFFAIRS,
+              )
+          "
+      - name: Start FastAPI server and verify health and DB readiness
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql+psycopg://postgres@127.0.0.1:55483/campusconnect_auth_test"
+          JWT_SECRET_KEY: "ci-integration-jwt-secret-0123456789-abcdefghijklmnop"
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/uvicorn.log 2>&1 &
+          echo $! > /tmp/uvicorn.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health && curl -fsS http://127.0.0.1:8000/api/v1/health/db; then
+              echo "FastAPI and PostgreSQL 18 ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/uvicorn.log
+          exit 1
+      - name: Run live Flutter <-> FastAPI <-> PostgreSQL cross-component tests
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter test test/cross_component_live_integration_test.dart --reporter expanded --timeout 60s \
+            --dart-define=CAMPUSCONNECT_LIVE_BACKEND_URL=http://10.0.2.2:8000 \
+            --dart-define=CAMPUSCONNECT_LIVE_BRIDGE_HOST=127.0.0.1 \
+            --dart-define=CAMPUSCONNECT_LIVE_BRIDGE_PORT=8000 \
+            --dart-define=ACCEPTANCE_AFFAIRS_EMAIL=ci-affairs@example.edu \
+            --dart-define=ACCEPTANCE_AFFAIRS_PASSWORD=CiAffairsPass#2026!
+      - name: Stop FastAPI server and surface logs on failure
+        if: always()
+        run: |
+          if [ -f /tmp/uvicorn.pid ]; then
+            kill "$(cat /tmp/uvicorn.pid)" || true
+          fi
+          if [ "${{ job.status }}" != "success" ] && [ -f /tmp/uvicorn.log ]; then
+            cat /tmp/uvicorn.log
+          fi
