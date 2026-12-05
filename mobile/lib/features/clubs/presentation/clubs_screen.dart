@@ -6,7 +6,9 @@ import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/core/club_categories.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
+import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
 import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,6 +65,12 @@ class _ClubsScreenState extends State<ClubsScreen> {
     _searchController.clear();
     _categoryController.clear();
     _load(reset: true);
+  }
+
+  void _selectCategory(String? category) {
+    _categoryController.text = category ?? '';
+    FocusScope.of(context).unfocus();
+    _criteriaChanged();
   }
 
   Future<void> _load({bool reset = false}) async {
@@ -131,6 +139,10 @@ class _ClubsScreenState extends State<ClubsScreen> {
   @override
   Widget build(BuildContext context) {
     final session = StudentSessionScope.of(context);
+    final categories = <String>[...clubCategories];
+    for (final club in _clubs) {
+      if (!categories.contains(club.category)) categories.add(club.category);
+    }
     if (!session.signedIn) {
       return Scaffold(
         appBar: AppBar(title: const Text('Clubs')),
@@ -145,6 +157,8 @@ class _ClubsScreenState extends State<ClubsScreen> {
         ),
       );
     }
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bannerHeight = keyboardOpen ? 128.0 : 170.0;
     return Scaffold(
       backgroundColor: CampusColors.canvas,
       body: SafeArea(
@@ -155,10 +169,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
               pinned: true,
               backgroundColor: Colors.white,
               foregroundColor: CampusColors.ink,
-              title: const Text(
-                'Explore Clubs',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
-              ),
+              title: const CampusBrandLockup(logoSize: 30, fontSize: 16),
               bottom: const PreferredSize(
                 preferredSize: Size.fromHeight(1),
                 child: Divider(height: 1, color: CampusColors.line),
@@ -168,60 +179,126 @@ class _ClubsScreenState extends State<ClubsScreen> {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: SizedBox(
+                    height: bannerHeight,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ClubCoverPhoto(
+                          category: 'Leadership',
+                          height: bannerHeight,
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Color(0xD1371266),
+                                Color(0x8C471B76),
+                                Color(0x543B126F),
+                              ],
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.all(keyboardOpen ? 10 : 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Explore Clubs',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: keyboardOpen ? 17 : 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              if (!keyboardOpen) ...[
+                                const SizedBox(height: 3),
+                                const Text(
+                                  'Find a community that feels like yours.',
+                                  style: TextStyle(
+                                    color: Color(0xFFF1E8FA),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const Spacer(),
+                              ] else
+                                const SizedBox(height: 3),
+                              TextField(
+                                inputFormatters: humanTextFormatters,
+                                key: const ValueKey('club-search'),
+                                controller: _searchController,
+                                focusNode: _searchFocus,
+                                onChanged: (_) => _criteriaChanged(),
+                                maxLength: 120,
+                                style: const TextStyle(
+                                  color: CampusColors.ink,
+                                  fontSize: 14,
+                                ),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                  hintText: 'Search clubs',
+                                  prefixIcon: const Icon(Icons.search_rounded),
+                                  prefixIconConstraints:
+                                      const BoxConstraints.tightFor(
+                                        width: 44,
+                                        height: 44,
+                                      ),
+                                  counterText: '',
+                                  suffixIcon: _searchController.text.isNotEmpty
+                                      ? IconButton(
+                                          tooltip: 'Clear search',
+                                          icon: const Icon(
+                                            Icons.clear,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            _criteriaChanged();
+                                          },
+                                        )
+                                      : null,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: keyboardOpen ? 6 : 10,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: TextField(
-                        inputFormatters: humanTextFormatters,
-                        key: const ValueKey('club-search'),
-                        controller: _searchController,
-                        focusNode: _searchFocus,
-                        onChanged: (_) => _criteriaChanged(),
-                        maxLength: 120,
-                        decoration: InputDecoration(
-                          hintText: 'Search clubs by name',
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          counterText: '',
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  tooltip: 'Clear search',
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    _criteriaChanged();
-                                  },
-                                )
-                              : null,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                        ),
-                      ),
+                    _categoryChip(
+                      'All',
+                      selected: _categoryController.text.isEmpty,
+                      onSelected: () => _selectCategory(null),
                     ),
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: 'Filter by category',
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('club-category-filter'),
-                        onPressed: () => _showFilterSheet(context),
-                        icon: const Icon(Icons.tune_rounded, size: 18),
-                        label: const Text('Category'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          backgroundColor: _categoryController.text.isEmpty
-                              ? Colors.white
-                              : CampusColors.lavender,
-                          side: BorderSide(
-                            color: _categoryController.text.isEmpty
-                                ? CampusColors.line
-                                : CampusColors.purple,
-                          ),
-                        ),
+                    for (final category in categories)
+                      _categoryChip(
+                        category,
+                        selected: _categoryController.text == category,
+                        onSelected: () => _selectCategory(category),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -298,7 +375,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
                               gridDelegate:
                                   const SliverGridDelegateWithMaxCrossAxisExtent(
                                     maxCrossAxisExtent: 220,
-                                    mainAxisExtent: 208,
+                                    mainAxisExtent: 252,
                                     crossAxisSpacing: 12,
                                     mainAxisSpacing: 12,
                                   ),
@@ -338,57 +415,33 @@ class _ClubsScreenState extends State<ClubsScreen> {
     );
   }
 
-  void _showFilterSheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+  Widget _categoryChip(
+    String label, {
+    required bool selected,
+    required VoidCallback onSelected,
+  }) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      key: ValueKey(
+        'category-chip-${label.toLowerCase().replaceAll(' ', '-')}',
       ),
-      builder: (context) => SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          24,
-          24,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Filter by Category',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 18,
-                color: CampusColors.ink,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              inputFormatters: humanTextFormatters,
-              key: const ValueKey('club-category-filter-sheet'),
-              controller: _categoryController,
-              maxLength: 80,
-              onChanged: (_) => _criteriaChanged(),
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Category',
-                prefixIcon: Icon(Icons.filter_list),
-                counterText: '',
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Apply filter'),
-            ),
-          ],
-        ),
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
+      selectedColor: CampusColors.purple,
+      labelStyle: TextStyle(
+        color: selected ? Colors.white : CampusColors.purple,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
       ),
-    );
-  }
+      backgroundColor: Colors.white,
+      side: BorderSide(
+        color: selected ? CampusColors.purple : CampusColors.line,
+      ),
+      visualDensity: VisualDensity.compact,
+      showCheckmark: false,
+    ),
+  );
 }
 
 class _ClubCard extends StatelessWidget {
@@ -404,50 +457,104 @@ class _ClubCard extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: ClubLogo(name: club.name, source: club.logoUrl, size: 68),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              club.name,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: CampusColors.ink,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                height: 1.15,
-              ),
-            ),
-            const Spacer(),
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 104,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                Expanded(
-                  child: Text(
+                Positioned.fill(
+                  child: ClubCoverPhoto(category: club.category, height: 104),
+                ),
+                Positioned(
+                  left: 12,
+                  bottom: -18,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: CampusColors.line),
+                    ),
+                    child: ClubLogo(
+                      name: club.name,
+                      source: club.logoUrl,
+                      size: 42,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 24, 12, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    club.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: CampusColors.ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
                     club.category,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: CampusColors.purple,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: CampusColors.purple,
-                  size: 20,
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Text(
+                      club.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: CampusColors.inkMuted,
+                        fontSize: 11,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'View club',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: CampusColors.purple,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        color: CampusColors.purple,
+                        size: 16,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );

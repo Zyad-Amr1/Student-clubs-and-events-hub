@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/features/clubs/presentation/club_details_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'api_client_test.dart';
@@ -48,9 +49,23 @@ void main() {
       ClubDetailsScreen(club: CampusClub.fromJson(clubJson)),
       transport,
     );
+    final detailsScrollable = find.descendant(
+      of: find.byKey(const ValueKey('club-details')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Apply to join'),
+      280,
+      scrollable: detailsScrollable,
+    );
     await tester.tap(find.text('Apply to join'));
     await tester.pumpAndSettle();
     expect(find.text('Application on file'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('My Applications'),
+      280,
+      scrollable: detailsScrollable,
+    );
     await tester.tap(find.text('My Applications'));
     await tester.pumpAndSettle();
     expect(find.text('Interview Required'), findsOneWidget);

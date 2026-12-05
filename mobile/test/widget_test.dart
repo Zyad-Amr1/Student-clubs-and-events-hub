@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/session.dart';
+import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
 import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +105,9 @@ class _MockTransport implements ApiTransport {
       );
     }
     if (uri.path.endsWith('/logout')) return const ApiReply(204, '');
+    if (uri.path == '/api/v1/me/reservations') {
+      return const ApiReply(200, '{"reservations":[]}');
+    }
     if (uri.path == '/api/v1/clubs') {
       final query = uri.queryParameters;
       browseQueries.add(query);
@@ -339,8 +343,36 @@ void main() {
     expect(find.byKey(const ValueKey('retry-clubs')), findsOneWidget);
   });
 
+  testWidgets('Student Home remains readable on a compact phone layout', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _app(_MockTransport(withLogo: true, twoClubs: true), _MemoryStore()),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'welcome layout');
+    await tester.ensureVisible(find.byKey(const ValueKey('open-auth')));
+    await tester.pumpAndSettle();
+    await _login(tester);
+    tester.testTextInput.hide();
+    tester.binding.focusManager.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'login layout');
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'Student Home layout');
+
+    expect(find.text('Welcome back, Student'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-metric-bookings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-metric-clubs')), findsOneWidget);
+    expect(find.text('Upcoming Events'), findsOneWidget);
+    expect(find.text('Explore Clubs'), findsWidgets);
+  });
+
   testWidgets(
-    'Explore Clubs uses uploaded logos in a two-column grid without a banner',
+    'Explore Clubs uses cover photos and uploaded logos in a two-column grid',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(360, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -351,11 +383,12 @@ void main() {
       await _login(tester);
 
       expect(find.text('Find Your Community'), findsNothing);
+      expect(find.text('Explore Clubs'), findsWidgets);
       expect(find.byKey(const ValueKey('club-search')), findsOneWidget);
       expect(find.byTooltip('Search clubs'), findsNothing);
-      expect(find.byTooltip('Request a new club'), findsOneWidget);
+      expect(find.byTooltip('Request a new club'), findsNothing);
       expect(find.byType(ClubLogo), findsNWidgets(2));
-      expect(find.byType(Image), findsNWidgets(2));
+      expect(find.byType(ClubCoverPhoto), findsNWidgets(3));
 
       final engineering = tester.getTopLeft(
         find.byKey(const ValueKey('club-engineering')),
@@ -365,6 +398,26 @@ void main() {
       expect(engineering.dx, lessThan(music.dx));
     },
   );
+
+  testWidgets('category covers use the bundled offline photo artwork', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            height: 116,
+            child: ClubCoverPhoto(category: 'Social Impact'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CustomPaint), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('club details lead with the uploaded logo and readable About', (
     tester,
@@ -378,8 +431,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ClubLogo), findsOneWidget);
+    expect(find.byType(ClubCoverPhoto), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
     expect(find.text('Backend returned club'), findsOneWidget);
+    final detailsScroller = find
+        .descendant(
+          of: find.byKey(const ValueKey('club-details')),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Apply to join'),
+      120,
+      scrollable: detailsScroller,
+    );
     expect(find.text('Apply to join'), findsOneWidget);
     expect(find.text('My Applications'), findsOneWidget);
   });
@@ -468,19 +537,30 @@ void main() {
       await tester.pumpWidget(_app(backend, _MemoryStore()));
       await tester.pumpAndSettle();
       await _login(tester);
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpAndSettle();
       expect(find.text('Mock Campus Engineering Club'), findsOneWidget);
       expect(find.text('Music Society'), findsNothing);
       await tester.enterText(
         find.byKey(const ValueKey('club-search')),
         'Music',
       );
-      await tester.tap(find.byTooltip('Filter by category'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('club-category-filter-sheet')),
-        'Arts',
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: 'compact search keyboard');
+      final categoryScroller = find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.right,
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('category-chip-arts')),
+        100,
+        scrollable: categoryScroller,
       );
-      await tester.tap(find.text('Apply filter'));
+      await tester.tap(find.byKey(const ValueKey('category-chip-arts')));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();

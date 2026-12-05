@@ -41,10 +41,9 @@ class WelcomeScreen extends StatelessWidget {
                       const SizedBox(height: 20),
                       _WelcomeHero(
                         compact: constraints.maxHeight < 660,
-                        minHeight: (constraints.maxHeight * 0.44).clamp(
-                          208,
-                          440,
-                        ),
+                        minHeight: constraints.maxHeight < 600
+                            ? 168
+                            : (constraints.maxHeight * 0.44).clamp(208, 440),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(24, 18, 24, 8),

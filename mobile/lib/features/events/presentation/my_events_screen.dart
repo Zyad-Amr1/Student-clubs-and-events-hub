@@ -57,7 +57,9 @@ String _interviewStatus(Object? status) => switch (status) {
 };
 
 class MyEventsScreen extends StatefulWidget {
-  const MyEventsScreen({super.key});
+  const MyEventsScreen({this.eventsOnlyOnOpen = false, super.key});
+
+  final bool eventsOnlyOnOpen;
 
   @override
   State<MyEventsScreen> createState() => _MyEventsScreenState();
@@ -80,6 +82,7 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
   @override
   void initState() {
     super.initState();
+    _showInterviews = !widget.eventsOnlyOnOpen;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });

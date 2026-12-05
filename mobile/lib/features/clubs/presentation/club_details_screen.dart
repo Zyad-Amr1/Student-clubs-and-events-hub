@@ -5,6 +5,7 @@ import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
+import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
 import 'package:campusconnect/shared/widgets/club_logo.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:campusconnect/features/events/presentation/student_event_details_screen.dart';
@@ -138,35 +139,99 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        ClubLogo(
-                          name: club.name,
-                          source: club.logoUrl,
-                          size: 78,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                club.name,
-                                style: Theme.of(context).textTheme.titleLarge,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        height: 174,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClubCoverPhoto(
+                              category: club.category,
+                              height: 174,
+                            ),
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xCC271047),
+                                    Color(0x38271047),
+                                  ],
+                                  begin: Alignment.bottomLeft,
+                                  end: Alignment.topRight,
+                                ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                club.category,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(color: CampusColors.purple),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  ClubLogo(
+                                    name: club.name,
+                                    source: club.logoUrl,
+                                    size: 64,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 2),
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.end,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            club.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 7),
+                                          DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.94,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                              child: Text(
+                                                club.category,
+                                                style: const TextStyle(
+                                                  color:
+                                                      CampusColors.purpleDark,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                    const Divider(height: 28),
+                    const SizedBox(height: 22),
                     const CampusSectionHeader(title: 'About'),
                     Text(
                       club.description,
@@ -188,29 +253,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 10),
                     const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: _applying || _hasApplication ? null : _apply,
-                      child: Text(
-                        _applying
-                            ? 'Submitting...'
-                            : _hasApplication
-                            ? 'Application on file'
-                            : 'Apply to join',
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const MembershipScreen(),
-                          ),
-                        ),
-                        child: const Text('My Applications'),
-                      ),
-                    ),
                     const CampusSectionHeader(title: 'Club Head'),
                     _buildClubHead(club),
                     const CampusSectionHeader(title: 'Gallery'),
@@ -304,6 +347,27 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                           _loadingMore ? 'Loading...' : 'Load more events',
                         ),
                       ),
+                    const SizedBox(height: 18),
+                    const CampusSectionHeader(title: 'Membership'),
+                    FilledButton(
+                      key: const ValueKey('apply-to-join-club'),
+                      onPressed: _applying || _hasApplication ? null : _apply,
+                      child: Text(
+                        _applying
+                            ? 'Submitting...'
+                            : _hasApplication
+                            ? 'Application on file'
+                            : 'Apply to join',
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const MembershipScreen(),
+                        ),
+                      ),
+                      child: const Text('My Applications'),
+                    ),
                   ],
                 ),
               ),
