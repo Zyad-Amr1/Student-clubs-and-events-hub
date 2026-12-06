@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 
 from app.auth.tokens import utcnow
 from app.clubs.management_router import DB, Student, _managed_club
@@ -35,6 +35,7 @@ class DaySetup(BaseModel):
     model_config = ConfigDict(extra="forbid")
     capacity: int = Field(strict=True, gt=0, le=2_147_483_647)
     duration_minutes: int = Field(strict=True, gt=0, le=1440)
+    break_minutes: int = Field(strict=True, ge=0, le=120, default=5)
     periods: list[Period] = Field(max_length=48)
 
     @model_validator(mode="after")
@@ -55,6 +56,7 @@ class DayView(BaseModel):
     capacity: int
     selected: int
     duration_minutes: int
+    break_minutes: int
     periods: list[Period]
     cancelled: bool
     display_starts_at: datetime
@@ -64,6 +66,8 @@ class StudentDay(BaseModel):
     id: UUID
     day: date
     seats_available: int
+    can_select: bool
+    availability_message: str | None = None
     display_starts_at: datetime
 
 
@@ -80,6 +84,7 @@ class Slot(BaseModel):
     starts_at: datetime | None = None
     ends_at: datetime | None = None
     cancellation_reason: str | None = None
+    unscheduled_reason: str | None = None
 
 
 class PublishItem(BaseModel):
@@ -145,7 +150,8 @@ def _active_count(db: DB, day_id: UUID, *, published_only=False) -> int:
 
 def _admin_view(day: Day, count: int) -> DayView:
     return DayView(id=day.id, day=day.day, capacity=day.capacity, selected=count,
-                   duration_minutes=day.duration_minutes, periods=day.periods,
+                   duration_minutes=day.duration_minutes, break_minutes=day.break_minutes,
+                   periods=day.periods,
                    cancelled=day.cancelled_at is not None, display_starts_at=_display_start(day))
 
 
@@ -220,6 +226,52 @@ def _status(selection: Selection, day: Day, now: datetime) -> str:
     return "unscheduled" if selection.released_at is None else "withdrawn"
 
 
+def _first_schedulable_minute(day: Day, now: datetime) -> datetime:
+    rounded = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    return max(_at(day.day, 0), rounded)
+
+
+def _has_future_availability(day: Day, now: datetime) -> bool:
+    if day.cancelled_at is not None or day.day < now.date():
+        return False
+    earliest = _first_schedulable_minute(day, now)
+    duration = timedelta(minutes=day.duration_minutes)
+    return any(
+        max(earliest, _at(day.day, period["start_minute"])) + duration
+        <= _at(day.day, period["end_minute"])
+        for period in day.periods
+    )
+
+
+def _availability_message(day: Day, now: datetime) -> str:
+    if day.cancelled_at is not None:
+        return "This interview day was cancelled. Choose another day."
+    if day.day < now.date():
+        return "This interview day has ended. Choose another day."
+    if not day.periods:
+        return "The club has not configured an availability period for this day."
+    if day.day == now.date():
+        return "Today's interview availability has ended. Choose another day."
+    return "No availability period can fit the configured interview duration."
+
+
+def _student_day(db: DB, day: Day, now: datetime) -> StudentDay:
+    remaining = day.capacity - _active_count(db, day.id)
+    has_availability = _has_future_availability(day, now)
+    return StudentDay(
+        id=day.id,
+        day=day.day,
+        display_starts_at=_display_start(day),
+        seats_available=remaining,
+        can_select=remaining > 0 and has_availability,
+        availability_message=(
+            "This interview day is full."
+            if remaining <= 0
+            else None if has_availability else _availability_message(day, now)
+        ),
+    )
+
+
 def _release_unpublished(selection: Selection, day: Day, now: datetime):
     selection.released_at = now
     if day.day < now.date():
@@ -256,6 +308,7 @@ def save_day(club_id: UUID, day_date: date, data: DaySetup, identity: Student, d
         previous_setup = (
             day.capacity,
             day.duration_minutes,
+            day.break_minutes,
             [dict(period) for period in day.periods],
         )
         if day.cancelled_at is not None:
@@ -271,11 +324,13 @@ def save_day(club_id: UUID, day_date: date, data: DaySetup, identity: Student, d
             raise HTTPException(409, "The change would invalidate a confirmed interview.")
     day.capacity = data.capacity
     day.duration_minutes = data.duration_minutes
+    day.break_minutes = data.break_minutes
     day.periods = [period.model_dump() for period in data.periods]
     db.flush()
     current_setup = (
         day.capacity,
         day.duration_minutes,
+        day.break_minutes,
         [dict(period) for period in day.periods],
     )
     availability_changed = is_new or previous_setup != current_setup
@@ -366,15 +421,21 @@ def student_interview(application_id: UUID, identity: Student, db: DB):
     if not club.is_active:
         if latest is None:
             raise HTTPException(404, "Club not available.")
-        return {"days": [], "booking": _student_booking(*latest, now)}
+        return {
+            "days": [],
+            "booking": _student_booking(*latest, now),
+            "application_status": application.status,
+            "club_name": club.name,
+        }
 
     days = db.scalars(select(Day).where(
         Day.club_id == application.club_id, Day.day >= now.date(), Day.cancelled_at.is_(None),
     ).order_by(Day.day)).all()
     return {
-        "days": [StudentDay(id=day.id, day=day.day, display_starts_at=_display_start(day),
-                            seats_available=day.capacity - _active_count(db, day.id)) for day in days],
+        "days": [_student_day(db, day, now) for day in days],
         "booking": _student_booking(*latest, now) if latest else None,
+        "application_status": application.status,
+        "club_name": club.name,
     }
 
 
@@ -387,6 +448,8 @@ def choose_day(application_id: UUID, data: PickDay, identity: Student, db: DB):
         raise HTTPException(409, "This interview day was cancelled. Choose another day.")
     if day.day < now.date():
         raise HTTPException(409, "This interview day has ended.")
+    if not _has_future_availability(day, now):
+        raise HTTPException(409, _availability_message(day, now))
     current = _selection(db, application.id)
     if current is not None and current.day_id == day.id:
         return _student_booking(current, day, None, now)
@@ -446,8 +509,9 @@ def _generate(db: DB, day: Day) -> list[Slot]:
         student_busy.setdefault(student, []).append((s.starts_at, s.ends_at))
 
     now = utcnow()
-    cursor = max(now.replace(second=0, microsecond=0) + timedelta(minutes=1), _at(day.day, 0))
+    cursor = _first_schedulable_minute(day, now)
     duration = timedelta(minutes=day.duration_minutes)
+    break_delta = timedelta(minutes=day.break_minutes)
     result = []
     for item, student, name, reason in rows:
         status = _status(item, day, now)
@@ -455,19 +519,33 @@ def _generate(db: DB, day: Day) -> list[Slot]:
             result.append(Slot(selection_id=item.id, applicant_name=name, status=status,
                                starts_at=item.starts_at, ends_at=item.ends_at,
                                cancellation_reason=reason))
+            if (item.published_at is not None and item.released_at is None
+                    and item.ends_at is not None):
+                cursor = max(cursor, item.ends_at + break_delta)
             continue
-        slot = Slot(selection_id=item.id, applicant_name=name, status="unscheduled")
-        blocked = club_busy + student_busy.get(student, [])
+        reason = _availability_message(day, now) if not _has_future_availability(day, now) else (
+            "No remaining availability fits the interview and required break. "
+            "Extend the periods or add another period, then generate the schedule again."
+        )
+        slot = Slot(selection_id=item.id, applicant_name=name, status="unscheduled",
+                    unscheduled_reason=reason)
+        blocked = [
+            *((start, end, break_delta) for start, end in club_busy),
+            *((start, end, timedelta(0)) for start, end in student_busy.get(student, [])),
+        ]
         for period in day.periods if day.cancelled_at is None else []:
             start = max(cursor, _at(day.day, period["start_minute"]))
             until = _at(day.day, period["end_minute"])
             while start + duration <= until:
-                overlaps = [end for begin, end in blocked if start < end and begin < start + duration]
-                if overlaps:
-                    start = max(overlaps)
+                overlapping = [
+                    end + padding for begin, end, padding in blocked
+                    if start < end + padding and begin - padding < start + duration
+                ]
+                if overlapping:
+                    start = max(overlapping)
                     continue
                 slot.status, slot.starts_at, slot.ends_at = "proposed", start, start + duration
-                cursor = slot.ends_at
+                cursor = slot.ends_at + break_delta
                 break
             if slot.status == "proposed":
                 break
@@ -481,8 +559,34 @@ def preview(club_id: UUID, day_id: UUID, identity: Student, db: DB):
     day = _day(db, club_id, day_id)
     audits = db.scalars(select(Cancellation).where(Cancellation.day_id == day.id)
                        .order_by(Cancellation.created_at.desc(), Cancellation.id)).all()
+    applicants = db.execute(
+        select(Application.id, User.full_name, Application.submitted_at,
+               Selection.day_id, Day.day)
+        .join(User, User.id == Application.student_id)
+        .outerjoin(Selection, and_(
+            Selection.application_id == Application.id,
+            Selection.released_at.is_(None),
+        ))
+        .outerjoin(Day, Day.id == Selection.day_id)
+        .where(
+            Application.club_id == club_id,
+            Application.status == "interview_required",
+            User.is_active.is_(True),
+            User.account_type == AccountType.STUDENT,
+        )
+        .order_by(Application.submitted_at, Application.id)
+    ).all()
+    applicant_rows = [{
+        "application_id": application_id,
+        "applicant_name": name,
+        "submitted_at": submitted_at,
+        "selected_day_id": selected_day_id,
+        "selected_day": selected_day,
+    } for application_id, name, submitted_at, selected_day_id, selected_day in applicants]
     return {"slots": _generate(db, day), "cancelled": day.cancelled_at is not None,
             "periods": day.periods,
+            "applicants_requiring_interview": applicant_rows,
+            "applicants_without_day": [row for row in applicant_rows if row["selected_day_id"] is None],
             "cancellations": [{"target": row.target, "reason": row.reason,
                                "created_at": row.created_at} for row in audits]}
 
@@ -617,7 +721,7 @@ def my_appointments(identity: Student, db: DB):
     appointments = []
     for selection, club_name, day, reason in rows:
         booking = _student_booking(selection, day, reason, now)
-        if booking is not None and booking["status"] != "unscheduled":
+        if booking is not None:
             appointments.append({**booking, "id": selection.id,
                 "application_id": selection.application_id, "club_name": club_name,
                 "published_at": selection.published_at,

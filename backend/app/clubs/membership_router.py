@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.auth.tokens import utcnow
 from app.clubs.management_router import DB, Page, Student, _managed_club
 from app.models.club import Club, ClubApprovalStatus
+from app.models.interview import InterviewCancellation, InterviewDay, InterviewSelection
 from app.models.membership_application import MembershipApplication as Application
 from app.models.user import User
 from app.notifications.service import add_notification
@@ -27,6 +28,7 @@ class ApplicationView(BaseModel):
     submitted_at: datetime
     interview_required_at: datetime | None
     accepted_at: datetime | None
+    interview_booking: dict[str, object] | None = None
 
 
 class ApplicationPage(BaseModel):
@@ -75,10 +77,16 @@ def apply(club_id: UUID, identity: Student, db: DB):
     ).with_for_update())
     if club is None:
         raise HTTPException(404, "Club not found.")
-    if db.scalar(select(Application.id).where(
+    existing = db.scalar(select(Application).where(
         Application.club_id == club_id, Application.student_id == identity.user.id,
-    )) is not None:
-        raise HTTPException(409, "You already have a membership application for this club.")
+    ).with_for_update())
+    if existing is not None:
+        message = (
+            "Your previous application was declined. You cannot apply again."
+            if existing.status == "rejected"
+            else "You already have a membership application for this club."
+        )
+        raise HTTPException(409, message)
     application = Application(club_id=club_id, student_id=identity.user.id)
     db.add(application)
     db.flush()
@@ -88,8 +96,55 @@ def apply(club_id: UUID, identity: Student, db: DB):
 
 
 @router.get("/me/applications", response_model=ApplicationPage)
-def my_applications(identity: Student, db: DB, page: Page = 1):
-    return _list(db, (Application.student_id == identity.user.id,), page)
+def my_applications(
+    identity: Student, db: DB, page: Page = 1, club_id: UUID | None = None,
+):
+    conditions = [Application.student_id == identity.user.id]
+    if club_id is not None:
+        conditions.append(Application.club_id == club_id)
+    result = _list(db, conditions, page)
+    now = utcnow()
+    for item in result.applications:
+        latest = db.execute(
+            select(InterviewSelection, InterviewDay, InterviewCancellation.reason)
+            .join(InterviewDay, InterviewDay.id == InterviewSelection.day_id)
+            .outerjoin(
+                InterviewCancellation,
+                InterviewCancellation.id == InterviewSelection.cancellation_id,
+            )
+            .where(InterviewSelection.application_id == item.id)
+            .order_by(InterviewSelection.selected_at.desc(), InterviewSelection.id.desc())
+            .limit(1)
+        ).first()
+        if latest is None:
+            continue
+        selection, day, reason = latest
+        if selection.released_at is not None and selection.cancellation_id is None:
+            continue
+        status = (
+            "cancelled" if selection.cancellation_id is not None
+            else selection.attendance if selection.attendance is not None
+            else "confirmed" if selection.published_at is not None
+            else "expired" if selection.expired_at is not None or day.day < now.date()
+            else "unscheduled"
+        )
+        item.interview_booking = {
+            "day_id": str(day.id),
+            "day": day.day,
+            "display_starts_at": _interview_display_start(day),
+            "status": status,
+            "starts_at": selection.starts_at,
+            "ends_at": selection.ends_at,
+            "cancellation_reason": reason,
+        }
+    return result
+
+
+def _interview_display_start(day: InterviewDay) -> datetime:
+    from datetime import time, timedelta, timezone
+
+    minute = min((period["start_minute"] for period in day.periods), default=720)
+    return datetime.combine(day.day, time.min, timezone.utc) + timedelta(minutes=minute)
 
 
 @router.get("/me/memberships", response_model=ApplicationPage)

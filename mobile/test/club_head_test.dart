@@ -33,6 +33,8 @@ void main() {
                     }
                   : null,
             });
+          case '/api/v1/me/applications':
+            return ok({'applications': [], 'has_more': false});
           default:
             fail('Unexpected request: ${call.method} ${call.uri.path}');
         }

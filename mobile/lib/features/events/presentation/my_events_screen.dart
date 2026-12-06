@@ -48,6 +48,7 @@ DateTime _appointmentDate(JsonObject appointment) {
 }
 
 String _interviewStatus(Object? status) => switch (status) {
+  'unscheduled' => 'Awaiting schedule',
   'confirmed' => 'Confirmed interview',
   'attended' => 'Attended',
   'no_show' => 'No-show',

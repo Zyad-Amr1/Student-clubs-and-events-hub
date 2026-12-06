@@ -25,6 +25,7 @@ void main() {
       'capacity': 8,
       'selected': 2,
       'duration_minutes': 20,
+      'break_minutes': 5,
       'periods': periods,
       'cancelled': false,
     };
@@ -41,6 +42,7 @@ void main() {
           expect(jsonDecode(request.body!), {
             'capacity': 8,
             'duration_minutes': 20,
+            'break_minutes': 5,
             'periods': periods,
           });
           saved = true;
@@ -75,10 +77,12 @@ void main() {
     await tester.scrollUntilVisible(
       save,
       160,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
     expect(
-      find.text('Available schedule capacity: 6 appointments'),
+      find.text('Maximum from these periods: 4 appointments'),
       findsOneWidget,
     );
     await tester.tap(save);
@@ -108,8 +112,15 @@ void main() {
           return ok(profileJson);
         case ('GET', path):
           return ok({
+            'club_name': 'Robotics Club',
+            'application_status': 'interview_required',
             'days': [
-              {'id': 'day-1', 'day': date, 'seats_available': selected ? 0 : 1},
+              {
+                'id': 'day-1',
+                'day': date,
+                'seats_available': selected ? 1 : 2,
+                'can_select': true,
+              },
             ],
             'booking': selected
                 ? {
@@ -147,15 +158,18 @@ void main() {
       tester.element(find.byType(StudentInterviewScreen)),
     );
     final displayDate = labels.formatFullDate(DateTime.parse(date));
-    await tester.tap(find.text(displayDate));
+    final choose = find.text('Choose Interview Day');
+    await tester.ensureVisible(choose);
     await tester.pumpAndSettle();
-    expect(find.text('Day selected · $displayDate'), findsOneWidget);
-    expect(find.text('Confirmed interview'), findsNothing);
+    await tester.tap(choose);
+    await tester.pumpAndSettle();
+    expect(find.text('Selected day · $displayDate'), findsOneWidget);
+    expect(find.text('Appointment time · Not assigned yet'), findsOneWidget);
 
     published = true;
     await tester.tap(find.byTooltip('Refresh interviews'));
     await tester.pumpAndSettle();
-    expect(find.text('Confirmed interview'), findsOneWidget);
+    expect(find.text('Confirmed'), findsWidgets);
     expect(
       find.textContaining(
         labels.formatTimeOfDay(

@@ -71,6 +71,8 @@ void main() {
               'events': [event],
               'total': 1,
             });
+          case ('GET', '/api/v1/me/applications'):
+            return ok({'applications': [], 'has_more': false});
           case ('GET', '/api/v1/me/reservations'):
             return ok({
               'reservations': [
@@ -231,6 +233,8 @@ void main() {
             'events': [event],
             'total': 1,
           });
+        case ('GET', '/api/v1/me/applications'):
+          return ok({'applications': [], 'has_more': false});
         case ('GET', '/api/v1/me/reservations'):
           return ok({
             'reservations': [
@@ -321,7 +325,7 @@ void main() {
     );
     await tester.tap(find.byKey(ValueKey('calendar-interview-$applicationId')));
     await tester.pumpAndSettle();
-    expect(find.text('Confirmed interview'), findsOneWidget);
+    expect(find.text('Confirmed'), findsWidgets);
   });
 
   testWidgets(

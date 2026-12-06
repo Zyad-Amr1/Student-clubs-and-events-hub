@@ -88,8 +88,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(message));
       await tester.pumpAndSettle();
-      expect(find.text('No Available Days'), findsOneWidget);
-      expect(find.text('Campus closure'), findsOneWidget);
+      expect(
+        find.textContaining('No published interview days are available'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Campus closure'), findsOneWidget);
       expect(find.text('Confirmed interview'), findsNothing);
       expect(find.text('Withdraw day selection'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -108,8 +111,15 @@ void main() {
           return ok(profileJson);
         case ('GET', path):
           return ok({
+            'club_name': 'Robotics Club',
+            'application_status': 'interview_required',
             'days': [
-              {'id': 'new-day', 'day': '2031-02-03', 'seats_available': 1},
+              {
+                'id': 'new-day',
+                'day': '2031-02-03',
+                'seats_available': 1,
+                'can_select': true,
+              },
             ],
             'booking': selected
                 ? {
@@ -140,15 +150,15 @@ void main() {
       transport,
     );
     expect(
-      find.textContaining('expired without an appointment'),
+      find.textContaining('ended without a published appointment'),
       findsOneWidget,
     );
-    final labels = MaterialLocalizations.of(
-      tester.element(find.byType(StudentInterviewScreen)),
-    );
-    await tester.tap(find.text(labels.formatFullDate(DateTime(2031, 2, 3))));
+    final chooseDay = find.text('Choose Interview Day');
+    await tester.ensureVisible(chooseDay);
     await tester.pumpAndSettle();
-    expect(find.text('Appointment status · Unscheduled'), findsOneWidget);
+    await tester.tap(chooseDay);
+    await tester.pumpAndSettle();
+    expect(find.text('Awaiting Schedule'), findsWidgets);
     expect(find.textContaining('No-show'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();
@@ -174,6 +184,7 @@ void main() {
                   'selected': 2,
                   'capacity': 2,
                   'duration_minutes': 20,
+                  'break_minutes': 5,
                   'periods': [],
                 },
               ],
@@ -182,6 +193,8 @@ void main() {
             return ok({
               'periods': [],
               'cancellations': [],
+              'applicants_requiring_interview': [],
+              'applicants_without_day': [],
               'slots': [
                 {
                   'selection_id': 'first',
@@ -231,9 +244,23 @@ void main() {
         ),
         transport,
       );
-      await tester.tap(find.text('Generate and review schedule'));
+      final openSchedule = find.text('Generate and review schedule');
+      await tester.ensureVisible(openSchedule);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel appointment').first);
+      await tester.tap(openSchedule);
+      await tester.pumpAndSettle();
+      expect(find.text('Interview schedule'), findsOneWidget);
+      expect(
+        transport.calls.map((call) => call.uri.path),
+        contains('$day/schedule'),
+      );
+      final cancelAppointments = find.text('Cancel Appointment');
+      await tester.scrollUntilVisible(
+        cancelAppointments,
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(cancelAppointments.first);
       await tester.pumpAndSettle();
       expect(find.text('1 affected students'), findsOneWidget);
       await tester.tap(find.text('Confirm cancellation'));
@@ -248,11 +275,15 @@ void main() {
       expect(find.text('Cancelled'), findsWidgets);
 
       final record = find.text('Record Attended');
-      await tester.ensureVisible(record);
+      await tester.scrollUntilVisible(
+        record,
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(record);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Record attendance'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Record Attended'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Attended'), findsWidgets);
       await tester.pumpWidget(const SizedBox.shrink());

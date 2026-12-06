@@ -14,6 +14,7 @@ class InterviewDay(Base):
         UniqueConstraint("club_id", "day", name="uq_interview_days_club_day"),
         CheckConstraint("capacity > 0", name="ck_interview_days_capacity"),
         CheckConstraint("duration_minutes BETWEEN 1 AND 1440", name="ck_interview_days_duration"),
+        CheckConstraint("break_minutes BETWEEN 0 AND 120", name="ck_interview_days_break_minutes"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("gen_random_uuid()"))
@@ -21,6 +22,7 @@ class InterviewDay(Base):
     day: Mapped[date] = mapped_column(Date)
     capacity: Mapped[int] = mapped_column(Integer)
     duration_minutes: Mapped[int] = mapped_column(Integer, server_default=text("15"))
+    break_minutes: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     periods: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

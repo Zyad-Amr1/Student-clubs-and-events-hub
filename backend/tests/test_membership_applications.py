@@ -119,6 +119,13 @@ def test_membership_rejection_is_a_persisted_decision_and_notification(
     assert draft_client.get(
         "/api/v1/me/memberships", headers=headers["student"]
     ).json()["applications"] == []
+    duplicate = draft_client.post(
+        f"/api/v1/clubs/{club_id}/applications", headers=headers["student"]
+    )
+    assert duplicate.status_code == 409
+    assert duplicate.json()["detail"] == (
+        "Your previous application was declined. You cannot apply again."
+    )
     notices = draft_client.get(
         "/api/v1/me/notifications", headers=headers["student"]
     ).json()["notifications"]

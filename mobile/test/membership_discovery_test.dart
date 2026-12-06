@@ -35,6 +35,9 @@ void main() {
           applied = true;
           return ok(_application('pending', 'first'), 201);
         case ('GET', '/api/v1/me/applications'):
+          if (call.uri.queryParameters.containsKey('club_id')) {
+            return ok({'applications': [], 'has_more': false});
+          }
           expect(applied, isTrue);
           return ok({
             'applications': [_application('interview_required', 'first')],
@@ -69,7 +72,7 @@ void main() {
     await tester.tap(find.text('My Applications'));
     await tester.pumpAndSettle();
     expect(find.text('Interview Required'), findsOneWidget);
-    expect(find.text('Choose or view interview'), findsOneWidget);
+    expect(find.text('Choose Interview Day'), findsOneWidget);
   });
 
   testWidgets('Admin reviews applications and can open interview management', (
@@ -198,4 +201,42 @@ void main() {
       );
     },
   );
+
+  testWidgets('cancelled interview history is never labelled confirmed', (
+    tester,
+  ) async {
+    final transport = FakeApiTransport((call) {
+      switch ((call.method, call.uri.path)) {
+        case ('GET', '/api/v1/auth/me'):
+          return ok(profileJson);
+        case ('GET', '/api/v1/me/applications'):
+          return ok({
+            'applications': [
+              {
+                ..._application('interview_required', 'first'),
+                'interview_booking': {
+                  'status': 'cancelled',
+                  'day': '2031-02-02',
+                  'starts_at': '2031-02-02T09:00:00Z',
+                  'ends_at': '2031-02-02T09:10:00Z',
+                  'cancellation_reason': 'Campus closure',
+                },
+              },
+            ],
+            'has_more': false,
+          });
+        default:
+          fail('Unexpected request: ${call.method} ${call.uri.path}');
+      }
+    });
+    await launch(tester, const MembershipScreen(), transport);
+    expect(find.text('Interview Cancelled'), findsOneWidget);
+    expect(find.textContaining('Confirmed'), findsNothing);
+    expect(
+      find.text(
+        'Review the cancellation details and choose another day if available.',
+      ),
+      findsOneWidget,
+    );
+  });
 }

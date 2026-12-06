@@ -31,6 +31,7 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
   bool _loadingMore = false;
   bool _applying = false;
   bool _hasApplication = false;
+  String? _applicationStatus;
   bool _descriptionExpanded = false;
   String? _error;
 
@@ -44,9 +45,16 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
         (token) => session.api.applyToClub(token, widget.club.id),
       );
       _hasApplication = true;
+      _applicationStatus = 'pending';
       message = 'Application submitted. Track it in My Applications.';
     } on ApiFailure catch (error) {
       _hasApplication = error.statusCode == 409;
+      _applicationStatus =
+          error.message.startsWith('Your previous application was declined.')
+          ? 'rejected'
+          : _hasApplication
+          ? 'on_file'
+          : null;
       message = error.message;
     } finally {
       if (mounted) setState(() => _applying = false);
@@ -82,14 +90,30 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
     }
     try {
       final session = StudentSessionScope.of(context);
-      final result = await session.authenticated(
-        (token) => session.api.clubDetails(token, widget.club.id, page: _page),
-      );
+      final result = await session.authenticated((token) async {
+        final details = await session.api.clubDetails(
+          token,
+          widget.club.id,
+          page: _page,
+        );
+        MembershipApplication? application;
+        try {
+          application = await session.api.myApplicationForClub(
+            token,
+            widget.club.id,
+          );
+        } on ApiFailure {
+          // Club details remain useful for roles that cannot submit applications.
+        }
+        return (details: details, application: application);
+      });
       if (!mounted) return;
       setState(() {
-        _details = result;
-        _events.addAll(result.events);
-        _total = result.total;
+        _details = result.details;
+        _events.addAll(result.details.events);
+        _total = result.details.total;
+        _applicationStatus = result.application?.status;
+        _hasApplication = result.application != null;
         _page++;
       });
     } on ApiFailure catch (error) {
@@ -359,7 +383,9 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                         _applying
                             ? 'Submitting...'
                             : _hasApplication
-                            ? 'Application on file'
+                            ? _applicationStatus == 'rejected'
+                                  ? 'Application Rejected'
+                                  : 'Application on file'
                             : 'Apply to join',
                       ),
                     ),

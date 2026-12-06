@@ -4,6 +4,16 @@ import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/features/clubs/presentation/interview_screens.dart';
 import 'package:material_ui/material_ui.dart';
 
+String _interviewLabel(Object? status) => switch (status) {
+  'confirmed' => 'Appointment Confirmed',
+  'unscheduled' => 'Awaiting Schedule',
+  'attended' => 'Interview Completed',
+  'no_show' => 'No-show',
+  'cancelled' => 'Interview Cancelled',
+  'expired' => 'Day Expired',
+  _ => 'No interview day selected',
+};
+
 class MembershipScreen extends StatefulWidget {
   const MembershipScreen({this.club, this.memberships = false, super.key});
   final ManagedClub? club;
@@ -127,6 +137,73 @@ class _MembershipScreenState extends State<MembershipScreen> {
     await _load(reset: true);
   }
 
+  Widget _interviewSummary(
+    BuildContext context,
+    MembershipApplication application,
+  ) {
+    final booking = application.interviewBooking;
+    final day = booking?['day'] as String?;
+    final status = booking?['status'];
+    final startsAt = booking?['starts_at'] as String?;
+    final endsAt = booking?['ends_at'] as String?;
+    final labels = MaterialLocalizations.of(context);
+    final nextStep = switch (status) {
+      'confirmed' =>
+        'Your appointment time is confirmed and available in Calendar.',
+      'unscheduled' =>
+        'The club must publish an appointment time before it is confirmed.',
+      'cancelled' =>
+        'Review the cancellation details and choose another day if available.',
+      'expired' => 'Choose another interview day.',
+      'attended' => 'Your interview is complete.',
+      'no_show' => 'Your appointment was marked as a no-show. Contact the club if this needs review.',
+      _ => 'Choose an interview day to continue.',
+    };
+    final canChoose =
+        booking == null || status == 'cancelled' || status == 'expired';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CampusStatus(_interviewLabel(status)),
+          if (day != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Selected interview day · ${labels.formatMediumDate(DateTime.parse(day))}',
+              ),
+            ),
+          if (startsAt != null && status == 'confirmed')
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Confirmed · ${labels.formatMediumDate(DateTime.parse(startsAt).toLocal())} · '
+                '${labels.formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.parse(startsAt).toLocal()))}'
+                '${endsAt == null ? '' : '–${labels.formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.parse(endsAt).toLocal()))}'}',
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(nextStep),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => StudentInterviewScreen(application),
+              ),
+            ),
+            icon: const Icon(Icons.event_available_outlined),
+            label: Text(
+              canChoose ? 'Choose Interview Day' : 'View Interview Details',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final admin = widget.club != null;
@@ -215,15 +292,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
                         ),
                         if (!admin &&
                             application.status == 'interview_required')
-                          TextButton(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    StudentInterviewScreen(application),
-                              ),
-                            ),
-                            child: const Text('Choose or view interview'),
-                          ),
+                          _interviewSummary(context, application),
                         Text(
                           MaterialLocalizations.of(
                             context,

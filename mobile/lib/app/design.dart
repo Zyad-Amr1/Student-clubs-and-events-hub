@@ -594,7 +594,7 @@ class CampusStatus extends StatelessWidget {
         CampusColors.amberFg,
         Icons.hourglass_top_outlined,
       ),
-      'Rejected' || 'Cancelled' => (
+      'Rejected' || 'Cancelled' || 'Application Rejected' => (
         CampusColors.redBg,
         CampusColors.redFg,
         Icons.cancel_outlined,

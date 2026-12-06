@@ -9,6 +9,8 @@ List<JsonObject> _items(JsonObject data, String key) =>
 
 String _statusLabel(Object? status) => switch (status) {
   'confirmed' => 'Confirmed',
+  'unscheduled' => 'Awaiting Schedule',
+  'withdrawn' => 'Withdrawn',
   'attended' => 'Attended',
   'no_show' => 'No-show',
   'cancelled' => 'Cancelled',
@@ -17,10 +19,10 @@ String _statusLabel(Object? status) => switch (status) {
 };
 
 String _scheduleStatus(Object? status) => switch (status) {
-  'proposed' => 'Generated / Not published',
-  'confirmed' => 'Published / Scheduled',
-  'attended' => 'Completed / Attended',
-  'no_show' => 'Completed / No-show',
+  'proposed' => 'Generated · Awaiting Publication',
+  'confirmed' => 'Published · Confirmed',
+  'attended' => 'Completed · Attended',
+  'no_show' => 'Completed · No-show',
   'cancelled' => 'Cancelled',
   'expired' => 'Expired',
   _ => 'Unscheduled',
@@ -162,7 +164,7 @@ class StudentInterviewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _InterviewPage(
-    title: 'Interview · $clubName',
+    title: 'Interview Details',
     load: (api, token) => api.studentInterview(token, applicationId),
     children: (context, data, busy, change) {
       final booking = data['booking'] as JsonObject?;
@@ -174,70 +176,190 @@ class StudentInterviewScreen extends StatelessWidget {
       }.contains(status);
       final waiting = status == 'unscheduled';
       final days = _items(data, 'days');
+      final applicationStatus = data['application_status'] as String?;
+      final applicationLabel = switch (applicationStatus) {
+        'interview_required' => 'Interview Required',
+        'accepted' => 'Accepted',
+        'rejected' => 'Application Rejected',
+        _ => 'Application Pending',
+      };
       return [
-        if (hasAppointment) ...[
-          Text('${_statusLabel(status)} interview'),
-          Text(_localTime(context, booking!['starts_at'] as String)),
-          Text('Ends ${_localTime(context, booking['ends_at'] as String)}'),
-        ] else ...[
-          if (status == 'cancelled') ...[
-            const Text('Interview cancelled.'),
-            if (booking?['day'] is String) Text(_displayDay(context, booking!)),
-            if (booking?['starts_at'] case final String startsAt)
-              Text('Scheduled: ${_localTime(context, startsAt)}'),
-            if (booking?['cancellation_reason'] case final String reason)
-              Text(reason),
-          ],
-          if (status == 'expired')
-            const Text(
-              'Your interview day expired without an appointment. Choose another day.',
-            ),
-          if (waiting && booking != null) ...[
-            Text('Day selected · ${_displayDay(context, booking)}'),
-            const Text('Appointment status · Unscheduled'),
-            const Text(
-              'Your appointment time will appear after the club publishes it.',
-            ),
-            OutlinedButton(
-              onPressed: busy
-                  ? null
-                  : () => change(
-                      (api, token) =>
-                          api.withdrawInterviewDay(token, applicationId),
+        CampusHeader(
+          data['club_name'] as String? ?? clubName,
+          'Your membership application and interview status are shown here.',
+          icon: Icons.event_available_outlined,
+        ),
+        const SizedBox(height: CampusSpacing.field),
+        CampusSectionHeader(title: 'Membership application'),
+        CampusStatus(applicationLabel),
+        const SizedBox(height: CampusSpacing.field),
+        CampusSectionHeader(title: 'Interview appointment'),
+        if (booking == null)
+          const CampusFeedback(
+            'No interview day is selected. Choose an available day to continue.',
+            icon: Icons.event_available_outlined,
+          )
+        else
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CampusStatus(_statusLabel(status)),
+                  if (booking['day'] is String) ...[
+                    const SizedBox(height: 10),
+                    Text('Selected day · ${_displayDay(context, booking)}'),
+                  ],
+                  if (hasAppointment && booking['starts_at'] is String) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Start · ${_localTime(context, booking['starts_at'] as String)}',
                     ),
-              child: const Text('Withdraw day selection'),
-            ),
-          ],
-          if (days.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Text('Choose an interview day'),
-          ],
-          if (days.isEmpty ||
-              (!waiting && days.every((day) => day['seats_available'] == 0)))
-            const Text('No Available Days'),
-          for (final day in days)
-            ListTile(
-              title: Text(_displayDay(context, day)),
-              subtitle: Text(
-                day['seats_available'] == 0
-                    ? 'Full'
-                    : '${day['seats_available']} places available',
+                    if (booking['ends_at'] is String)
+                      Text(
+                        'End · ${_localTime(context, booking['ends_at'] as String)}',
+                      ),
+                  ] else if (waiting) ...[
+                    const SizedBox(height: 8),
+                    const Text('Appointment time · Not assigned yet'),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'The Club Admin must publish the schedule before an appointment time is confirmed.',
+                    ),
+                  ],
+                  if (status == 'cancelled') ...[
+                    const SizedBox(height: 8),
+                    const Text('This appointment is cancelled.'),
+                    if (booking['starts_at'] case final String startsAt)
+                      Text(
+                        'Cancelled appointment · ${_localTime(context, startsAt)}',
+                      ),
+                    if (booking['cancellation_reason'] case final String reason)
+                      Text('Reason · $reason'),
+                  ],
+                  if (status == 'expired') ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'This day ended without a published appointment. Choose another day.',
+                    ),
+                  ],
+                  if (status == 'withdrawn') ...[
+                    const SizedBox(height: 8),
+                    const Text('Your previous day selection was withdrawn.'),
+                  ],
+                  if (status == 'attended' || status == 'no_show') ...[
+                    const SizedBox(height: 8),
+                    Text('Interview outcome · ${_statusLabel(status)}'),
+                  ],
+                  if (waiting) ...[
+                    const SizedBox(height: CampusSpacing.field),
+                    OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: const Text('Withdraw day selection?'),
+                                  content: const Text(
+                                    'You will lose this interview day selection and will need to choose a day again.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(context, false),
+                                      child: const Text('Keep Selection'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.pop(context, true),
+                                      child: const Text('Withdraw Selection'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed == true && context.mounted) {
+                                await change(
+                                  (api, token) => api.withdrawInterviewDay(
+                                    token,
+                                    applicationId,
+                                  ),
+                                );
+                              }
+                            },
+                      icon: const Icon(Icons.person_remove_outlined),
+                      label: const Text('Withdraw Selection'),
+                    ),
+                  ],
+                ],
               ),
-              trailing: waiting && booking?['day_id'] == day['id']
-                  ? const Icon(Icons.check)
-                  : null,
-              enabled:
-                  !busy &&
-                  day['seats_available'] != 0 &&
-                  (!waiting || booking?['day_id'] != day['id']),
-              onTap: () => change(
-                (api, token) => api.selectInterviewDay(
-                  token,
-                  applicationId,
-                  day['id'] as String,
+            ),
+          ),
+        if (days.isNotEmpty) ...[
+          const SizedBox(height: CampusSpacing.section),
+          CampusSectionHeader(title: 'Available interview days'),
+          for (final day in days)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _displayDay(context, day),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    if (booking?['day_id'] == day['id'])
+                      CampusStatus(_statusLabel(status))
+                    else if (day['can_select'] == false)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.info_outline, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              day['availability_message'] as String? ??
+                                  'This day is unavailable.',
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text('${day['seats_available']} places available'),
+                    if (booking?['day_id'] != day['id']) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: busy || day['can_select'] == false
+                              ? null
+                              : () => change(
+                                  (api, token) => api.selectInterviewDay(
+                                    token,
+                                    applicationId,
+                                    day['id'] as String,
+                                  ),
+                                ),
+                          icon: const Icon(Icons.event_available_outlined),
+                          label: const Text('Choose Interview Day'),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
+        ] else if (booking == null ||
+            status == 'expired' ||
+            status == 'cancelled') ...[
+          const SizedBox(height: CampusSpacing.field),
+          const CampusFeedback(
+            'No published interview days are available. Check again later or contact the club.',
+            icon: Icons.event_busy_outlined,
+          ),
         ],
       ];
     },
@@ -303,6 +425,9 @@ class AdminInterviewDaysScreen extends StatelessWidget {
                     'Applicants selected: ${day['selected']} of ${day['capacity']}',
                   ),
                   Text('Minimum duration · ${day['duration_minutes']} min'),
+                  Text(
+                    'Break between interviews · ${day['break_minutes'] ?? 0} min',
+                  ),
                   const SizedBox(height: CampusSpacing.field),
                   SizedBox(
                     width: double.infinity,
@@ -313,7 +438,11 @@ class AdminInterviewDaysScreen extends StatelessWidget {
                           : () async {
                               await Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) => _ScheduleScreen(club, day),
+                                  builder: (_) => _ScheduleScreen(
+                                    club,
+                                    day,
+                                    onEditAvailability: () => edit(day),
+                                  ),
                                 ),
                               );
                               if (context.mounted) {
@@ -366,6 +495,7 @@ class _DayFormState extends State<_DayForm> {
     text: widget.day?['capacity']?.toString(),
   );
   late int _duration = widget.day?['duration_minutes'] as int? ?? 20;
+  late int _breakMinutes = widget.day?['break_minutes'] as int? ?? 5;
   late DateTime? _date =
       _periods.firstOrNull?.start ??
       (widget.day == null
@@ -443,7 +573,8 @@ class _DayFormState extends State<_DayForm> {
 
   int get _slots => _periods.fold(0, (total, period) {
     final length = period.end.difference(period.start).inMinutes;
-    return total + (length > 0 ? length ~/ _duration : 0);
+    final cycle = _duration + _breakMinutes;
+    return total + (length > 0 ? (length + _breakMinutes) ~/ cycle : 0);
   });
 
   void _save() {
@@ -490,6 +621,7 @@ class _DayFormState extends State<_DayForm> {
       data: <String, dynamic>{
         'capacity': applicants,
         'duration_minutes': _duration,
+        'break_minutes': _breakMinutes,
         'periods': setup,
       },
     ));
@@ -513,7 +645,7 @@ class _DayFormState extends State<_DayForm> {
               widget.day == null
                   ? 'Configure interview availability'
                   : 'Update interview availability',
-              'Choose a date, available periods, interview duration and applicant capacity. Saving publishes these periods to eligible students.',
+              'Choose the date, interview periods, duration, break and applicant capacity. Students can select the day after availability is saved.',
               icon: Icons.event_available_outlined,
             ),
             const SizedBox(height: CampusSpacing.field),
@@ -619,6 +751,30 @@ class _DayFormState extends State<_DayForm> {
               onChanged: (value) => setState(() => _duration = value!),
             ),
             const SizedBox(height: CampusSpacing.field),
+            DropdownButtonFormField<int>(
+              initialValue: _breakMinutes,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                hintText: 'Break between interviews',
+                prefixIcon: Icon(Icons.coffee_outlined),
+              ),
+              items: [
+                for (final minutes in {
+                  0,
+                  5,
+                  10,
+                  15,
+                  20,
+                  _breakMinutes,
+                }.toList()..sort())
+                  DropdownMenuItem(
+                    value: minutes,
+                    child: Text('$minutes minutes between interviews'),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _breakMinutes = value!),
+            ),
+            const SizedBox(height: CampusSpacing.field),
             TextField(
               controller: _capacity,
               keyboardType: TextInputType.number,
@@ -626,11 +782,11 @@ class _DayFormState extends State<_DayForm> {
             ),
             const SizedBox(height: CampusSpacing.field),
             Text(
-              'Available schedule capacity: $_slots appointments',
+              'Maximum from these periods: $_slots appointments',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const Text(
-              'Applicants beyond the available appointments stay unscheduled.',
+              'Unscheduled applicants remain visible. Extend availability and generate the schedule again when more time is available.',
             ),
             if (_error case final error?)
               CampusFeedback(error, icon: Icons.error_outline),
@@ -662,9 +818,14 @@ class _DayFormState extends State<_DayForm> {
 }
 
 class _ScheduleScreen extends StatefulWidget {
-  const _ScheduleScreen(this.club, this.day);
+  const _ScheduleScreen(
+    this.club,
+    this.day, {
+    required this.onEditAvailability,
+  });
   final ManagedClub club;
   final JsonObject day;
+  final Future<void> Function() onEditAvailability;
 
   @override
   State<_ScheduleScreen> createState() => _ScheduleScreenState();
@@ -675,7 +836,7 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
 
   @override
   Widget build(BuildContext context) => _InterviewPage(
-    title: 'Schedule · ${_displayDay(context, widget.day)}',
+    title: 'Interview Schedule · ${_displayDay(context, widget.day)}',
     load: (api, token) => api.interviewSchedule(
       token,
       widget.club.id,
@@ -683,9 +844,14 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
     ),
     children: (context, data, busy, change) {
       final slots = _items(data, 'slots');
+      final applicants = _items(data, 'applicants_requiring_interview');
+      final withoutDay = _items(data, 'applicants_without_day');
+      final periods = _items(data, 'periods');
+      final history = _items(data, 'cancellations');
       final cancelled = data['cancelled'] == true;
       final club = widget.club.id;
       final day = widget.day['id'] as String;
+      final breakMinutes = widget.day['break_minutes'] as int? ?? 0;
       Future<void> cancel(JsonObject target) async {
         final changed = await Navigator.of(context).push<bool>(
           MaterialPageRoute<bool>(
@@ -693,6 +859,38 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
           ),
         );
         if (changed == true && context.mounted) await change((_, _) async {});
+      }
+
+      Future<void> recordAttendance(JsonObject slot, String status) async {
+        final label = status == 'attended' ? 'Attended' : 'No-show';
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Record $label?'),
+            content: Text('Record $label for ${slot['applicant_name']}?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Go Back'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text('Record $label'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && context.mounted) {
+          await change(
+            (api, token) => api.recordInterviewAttendance(
+              token,
+              club,
+              day,
+              slot['selection_id'] as String,
+              status,
+            ),
+          );
+        }
       }
 
       final publishable = slots
@@ -706,153 +904,226 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
           .where((slot) => slot['status'] == 'proposed')
           .length;
       final publishedCount = slots.where((slot) {
-        final status = slot['status'];
-        return status == 'confirmed' ||
-            status == 'attended' ||
-            status == 'no_show';
+        return slot['status'] == 'confirmed';
       }).length;
+      final awaitingSelectionCount =
+          applicants.length -
+          applicants.where((row) => row['selected_day_id'] != null).length;
+      final unscheduled = slots
+          .where((slot) => slot['status'] == 'unscheduled')
+          .toList();
+      final generated = slots
+          .where((slot) => slot['status'] == 'proposed')
+          .toList();
+      final published = slots
+          .where((slot) => slot['status'] == 'confirmed')
+          .toList();
+      final selectedCount = slots
+          .where(
+            (slot) => {
+              'proposed',
+              'unscheduled',
+              'confirmed',
+              'attended',
+              'no_show',
+            }.contains(slot['status']),
+          )
+          .length;
+      final outcomes = slots
+          .where(
+            (slot) => {
+              'attended',
+              'no_show',
+              'cancelled',
+              'expired',
+            }.contains(slot['status']),
+          )
+          .toList();
+      final timeline =
+          slots
+              .where(
+                (slot) =>
+                    {
+                      'proposed',
+                      'confirmed',
+                      'attended',
+                      'no_show',
+                    }.contains(slot['status']) &&
+                    slot['starts_at'] is String &&
+                    slot['ends_at'] is String,
+              )
+              .toList()
+            ..sort(
+              (a, b) =>
+                  DateTime.parse(a['starts_at'] as String)
+                      .compareTo(DateTime.parse(b['starts_at'] as String)),
+            );
+
+      Widget appointmentCard(
+        JsonObject slot, {
+        bool selectable = false,
+        bool canCancel = false,
+      }) {
+        final status = slot['status'];
+        final start = slot['starts_at'] as String?;
+        final end = slot['ends_at'] as String?;
+        final ended =
+            end != null &&
+            !DateTime.parse(end).toLocal().isAfter(DateTime.now());
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            slot['applicant_name'] as String,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          CampusStatus(_scheduleStatus(status)),
+                        ],
+                      ),
+                    ),
+                    if (selectable)
+                      Checkbox(
+                        value: !_unchecked.contains(slot['selection_id']),
+                        semanticLabel:
+                            'Select ${slot['applicant_name']} for publication',
+                        onChanged: busy
+                            ? null
+                            : (checked) => setState(() {
+                                final id = slot['selection_id'] as String;
+                                if (checked == true) {
+                                  _unchecked.remove(id);
+                                } else {
+                                  _unchecked.add(id);
+                                }
+                              }),
+                      ),
+                  ],
+                ),
+                if (start != null && end != null) ...[
+                  const SizedBox(height: 8),
+                  Text('Starts · ${_localTime(context, start)}'),
+                  Text('Ends · ${_localTime(context, end)}'),
+                ],
+                if (slot['unscheduled_reason'] case final String reason)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(reason),
+                  ),
+                if (slot['cancellation_reason'] case final String reason)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text('Cancellation reason · $reason'),
+                  ),
+                if (canCancel && !cancelled) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => cancel({
+                            'scope': 'appointment',
+                            'selection_id': slot['selection_id'],
+                          }),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    icon: const Icon(Icons.event_busy_outlined),
+                    label: const Text('Cancel Appointment'),
+                  ),
+                ],
+                if (status == 'confirmed' && ended) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => recordAttendance(slot, 'attended'),
+                        icon: const Icon(Icons.check_circle_outline),
+                        label: const Text('Record Attended'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () => recordAttendance(slot, 'no_show'),
+                        icon: const Icon(Icons.person_off_outlined),
+                        label: const Text('Record No-show'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
+
       return [
         CampusHeader(
+          cancelled ? 'Cancelled interview day' : 'Interview schedule',
           cancelled
-              ? 'Cancelled interview day'
-              : generatedCount > 0
-              ? 'Generated schedule preview'
-              : publishedCount > 0
-              ? 'Published appointments'
-              : 'Schedule review',
-          cancelled
-              ? 'This availability was cancelled. Review its appointment history.'
-              : generatedCount > 0
-              ? '$generatedCount proposed appointments remain hidden until publication; ${publishable.length} are selected for publishing.'
-              : 'Published appointments and applicant outcomes are listed below.',
+              ? 'This day is cancelled. Review its published appointments and history.'
+              : 'Review available periods, applicant selections and appointment publication status.',
           icon: cancelled ? Icons.event_busy_outlined : Icons.schedule_outlined,
         ),
         const SizedBox(height: CampusSpacing.field),
-        if (cancelled)
-          const CampusStatus('Cancelled')
-        else ...[
-          OutlinedButton(
-            onPressed: busy ? null : () => cancel({'scope': 'day'}),
-            child: const Text('Cancel entire day'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            CampusStatus(cancelled ? 'Cancelled' : 'Availability Published'),
+            CampusStatus(
+              'Selected · $selectedCount / ${widget.day['capacity']}',
+            ),
+            CampusStatus('${widget.day['duration_minutes']} min interviews'),
+            CampusStatus('$breakMinutes min break'),
+          ],
+        ),
+        if (!cancelled) ...[
+          const SizedBox(height: CampusSpacing.field),
+          CampusFeedback(
+            generatedCount > 0
+                ? 'Review the generated appointment times, then publish the selected appointments.'
+                : unscheduled.isNotEmpty
+                ? 'Extend availability, then generate the schedule again to create more appointment times.'
+                : 'Generate the schedule after students select this day. Review all times before publication.',
+            icon: Icons.info_outline,
           ),
-          for (final period in _items(data, 'periods'))
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => cancel({'scope': 'period', 'period': period}),
-              child: Text(
-                'Cancel period · ${_localTime(context, _dayInstant(widget.day['day'] as String, period['start_minute'] as int).toIso8601String())}',
-              ),
-            ),
-        ],
-        if (slots.isEmpty)
-          const Text('No eligible students have selected this day.'),
-        for (final slot in slots)
-          if (slot['status'] == 'proposed')
-            CheckboxListTile(
-              value: !_unchecked.contains(slot['selection_id']),
-              title: Text(slot['applicant_name'] as String),
-              subtitle: Text(
-                'Proposed · ${_localTime(context, slot['starts_at'] as String)}',
-              ),
-              onChanged: busy
-                  ? null
-                  : (checked) => setState(() {
-                      final id = slot['selection_id'] as String;
-                      if (checked == true) {
-                        _unchecked.remove(id);
-                      } else {
-                        _unchecked.add(id);
-                      }
-                    }),
-            )
-          else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CampusStatus(_scheduleStatus(slot['status'])),
-                ListTile(
-                  title: Text(slot['applicant_name'] as String),
-                  subtitle: Text(
-                    [
-                      _statusLabel(slot['status']),
-                      if (slot['starts_at'] case final String start)
-                        _localTime(context, start),
-                      if (slot['cancellation_reason'] case final String reason)
-                        reason,
-                    ].join('\n'),
-                  ),
-                ),
-                if (slot['status'] == 'confirmed')
-                  Wrap(
-                    children: [
-                      if (!cancelled)
-                        TextButton(
-                          onPressed: busy
-                              ? null
-                              : () => cancel({
-                                  'scope': 'appointment',
-                                  'selection_id': slot['selection_id'],
-                                }),
-                          child: const Text('Cancel appointment'),
-                        ),
-                      if (slot['ends_at'] case final String end)
-                        if (!DateTime.parse(end).isAfter(DateTime.now()))
-                          for (final status in ['attended', 'no_show'])
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () async {
-                                      final yes = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          title: Text(
-                                            'Record ${_statusLabel(status)}?',
-                                          ),
-                                          content: Text(
-                                            slot['applicant_name'] as String,
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, false),
-                                              child: const Text('Back'),
-                                            ),
-                                            FilledButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, true),
-                                              child: const Text(
-                                                'Record attendance',
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (yes == true && context.mounted) {
-                                        await change(
-                                          (api, token) =>
-                                              api.recordInterviewAttendance(
-                                                token,
-                                                club,
-                                                day,
-                                                slot['selection_id'] as String,
-                                                status,
-                                              ),
-                                        );
-                                      }
-                                    },
-                              child: Text('Record ${_statusLabel(status)}'),
-                            ),
-                    ],
-                  ),
-              ],
-            ),
-        if (publishable.isNotEmpty)
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => change((_, _) async {}),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Generate / Refresh Schedule'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: busy
+                ? null
+                : () async {
+                    await widget.onEditAvailability();
+                    if (context.mounted) await change((_, _) async {});
+                  },
+            icon: const Icon(Icons.edit_calendar_outlined),
+            label: const Text('Edit Availability'),
+          ),
+          const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             height: 52,
             child: FilledButton.icon(
-              onPressed: busy
+              onPressed: busy || publishable.isEmpty
                   ? null
                   : () => change(
                       (api, token) =>
@@ -867,15 +1138,155 @@ class _ScheduleScreenState extends State<_ScheduleScreen> {
                     ),
               icon: const Icon(Icons.publish_outlined),
               label: Text(
-                'Publish ${publishable.length} selected appointments',
+                generatedCount == 0
+                    ? 'Publish Schedule'
+                    : 'Publish Schedule · ${publishable.length}',
               ),
             ),
           ),
-        if (_items(data, 'cancellations').isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('Cancellation history'),
-          for (final audit in _items(data, 'cancellations'))
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => cancel({'scope': 'day'}),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            icon: const Icon(Icons.event_busy_outlined),
+            label: const Text('Cancel Entire Day'),
+          ),
+        ],
+        const SizedBox(height: CampusSpacing.section),
+        CampusSectionHeader(
+          title: 'Applicants requiring an interview · ${applicants.length}',
+        ),
+        if (applicants.isEmpty)
+          const Text('No active applications currently require an interview.'),
+        if (applicants.isNotEmpty)
+          ExpansionTile(
+            title: Text('View all ${applicants.length} applicants'),
+            children: [
+              for (final applicant in applicants)
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: Text(applicant['applicant_name'] as String),
+                  subtitle: Text(
+                    applicant['selected_day'] is String
+                        ? 'Selected ${applicant['selected_day']}'
+                        : 'No interview day selected',
+                  ),
+                ),
+            ],
+          ),
+        CampusSectionHeader(
+          title: 'Applicants without a selected day · $awaitingSelectionCount',
+        ),
+        if (withoutDay.isEmpty)
+          const Text('All applicants have selected an interview day.'),
+        for (final applicant in withoutDay)
+          ListTile(
+            leading: const Icon(Icons.event_busy_outlined),
+            title: Text(applicant['applicant_name'] as String),
+            subtitle: const Text('The student must choose an available day.'),
+          ),
+        CampusSectionHeader(title: 'Selected applicants · $selectedCount'),
+        if (slots.isEmpty)
+          const Text('No applicants have selected this interview day yet.'),
+        CampusSectionHeader(
+          title: 'Unscheduled applicants · ${unscheduled.length}',
+        ),
+        if (unscheduled.isEmpty)
+          const Text(
+            'No selected applicants are waiting for an appointment time.',
+          ),
+        for (final slot in unscheduled) appointmentCard(slot),
+        CampusSectionHeader(
+          title:
+              'Generated appointments awaiting publication · $generatedCount',
+        ),
+        if (generated.isEmpty)
+          const Text('No generated appointments are waiting for publication.'),
+        for (final slot in generated) appointmentCard(slot, selectable: true),
+        CampusSectionHeader(title: 'Published appointments · $publishedCount'),
+        if (published.isEmpty)
+          const Text('No appointment times have been published for this day.'),
+        for (final slot in published) appointmentCard(slot, canCancel: true),
+        CampusSectionHeader(
+          title: 'Attendance and cancellation · ${outcomes.length}',
+        ),
+        if (outcomes.isEmpty)
+          const Text(
+            'No attendance or cancellation outcomes have been recorded.',
+          ),
+        for (final slot in outcomes) appointmentCard(slot),
+        CampusSectionHeader(title: 'Interview timeline'),
+        if (timeline.isEmpty)
+          const Text(
+            'Generated and published appointments will appear here in time order.',
+          ),
+        if (timeline.isNotEmpty)
+          Card(
+            child: Column(
+              children: [
+                for (var i = 0; i < timeline.length; i++) ...[
+                  if (i > 0)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.coffee_outlined),
+                      title: Text(
+                        'Break · ${DateTime.parse(timeline[i]['starts_at'] as String).difference(DateTime.parse(timeline[i - 1]['ends_at'] as String)).inMinutes} minutes',
+                      ),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.event_available_outlined),
+                    title: Text(timeline[i]['applicant_name'] as String),
+                    subtitle: Text(
+                      '${_scheduleStatus(timeline[i]['status'])}\n'
+                      '${_localTime(context, timeline[i]['starts_at'] as String)} – '
+                      '${_localTime(context, timeline[i]['ends_at'] as String)}',
+                    ),
+                  ),
+                  if (i < timeline.length - 1) const Divider(height: 1),
+                ],
+              ],
+            ),
+          ),
+        for (final period in periods) ...[
+          const SizedBox(height: CampusSpacing.field),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Availability period'),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${_localTime(context, _dayInstant(widget.day['day'] as String, period['start_minute'] as int).toIso8601String())} – '
+                    '${_localTime(context, _dayInstant(widget.day['day'] as String, period['end_minute'] as int).toIso8601String())}',
+                  ),
+                  if (!cancelled) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => cancel({'scope': 'period', 'period': period}),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      icon: const Icon(Icons.remove_circle_outline),
+                      label: const Text('Cancel Period'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (history.isNotEmpty) ...[
+          const SizedBox(height: CampusSpacing.section),
+          CampusSectionHeader(title: 'Cancellation history'),
+          for (final audit in history)
             ListTile(
+              leading: const Icon(Icons.history),
               title: Text(audit['reason'] as String),
               subtitle: Text(
                 _localTime(context, audit['created_at'] as String),
@@ -897,13 +1308,17 @@ class InterviewAppointmentsScreen extends StatelessWidget {
     children: (context, data, busy, change) {
       final items = _items(data, 'appointments');
       return [
-        TextButton(
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const InterviewNoticesScreen(),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const InterviewNoticesScreen(),
+              ),
             ),
+            icon: const Icon(Icons.notifications_outlined),
+            label: const Text('Interview notifications'),
           ),
-          child: const Text('Interview notifications'),
         ),
         if (items.isEmpty) const Text('No interview appointments yet.'),
         for (final item in items)

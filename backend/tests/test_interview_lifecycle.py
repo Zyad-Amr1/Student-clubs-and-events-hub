@@ -31,7 +31,7 @@ def eligible(client, club, admin, owner, student):
 
 
 def setup_day(client, admin, owner, day, periods, capacity=3):
-    payload = {"capacity": capacity, "duration_minutes": 20, "periods": [
+    payload = {"capacity": capacity, "duration_minutes": 20, "break_minutes": 0, "periods": [
         {"start_minute": start, "end_minute": end} for start, end in periods
     ]}
     result = client.put(f"{admin}/interview-days/by-date/{day}", headers=owner, json=payload)
@@ -69,7 +69,7 @@ def test_expiry_new_day_notices_and_attendance(
     other_path = eligible(client, club, admin, owner, second)
     now = datetime.now(timezone.utc)
     date = now.date() + timedelta(days=2)
-    day, payload = setup_day(client, admin, owner, date, [])
+    day, payload = setup_day(client, admin, owner, date, [(540, 560)])
     available = client.get("/api/v1/me/notifications", headers=student).json()[
         "notifications"
     ]

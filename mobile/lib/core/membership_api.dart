@@ -7,20 +7,36 @@ class MembershipApplication {
       clubName = data['club_name'] as String,
       applicantName = data['applicant_name'] as String,
       status = data['status'] as String,
-      submittedAt = DateTime.parse(data['submitted_at'] as String);
+      submittedAt = DateTime.parse(data['submitted_at'] as String),
+      interviewBooking = data['interview_booking'] as JsonObject?;
 
   final String id, clubId, clubName, applicantName, status;
   final DateTime submittedAt;
+  final JsonObject? interviewBooking;
 
   String get statusLabel => switch (status) {
     'interview_required' => 'Interview Required',
     'accepted' => 'Accepted',
-    'rejected' => 'Rejected',
+    'rejected' => 'Application Rejected',
     _ => 'Pending',
   };
 }
 
 extension MembershipApi on CampusApi {
+  Future<MembershipApplication?> myApplicationForClub(
+    String token,
+    String clubId,
+  ) async {
+    final data = await _request(
+      'GET',
+      '/api/v1/me/applications',
+      token: token,
+      query: {'page': '1', 'club_id': clubId},
+    );
+    final items = (data['applications'] as List).cast<JsonObject>();
+    return items.isEmpty ? null : MembershipApplication.fromJson(items.first);
+  }
+
   Future<void> applyToClub(String token, String clubId) async {
     await _request(
       'POST',
