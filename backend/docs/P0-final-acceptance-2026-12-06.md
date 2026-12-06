@@ -1,7 +1,8 @@
 # CampusConnect P0 final acceptance matrix
 
-Date: 2026-12-06  
-Branch: `feat/uat-final-improvements`  
+Date: 2026-12-06
+
+Branch: `feat/uat-final-improvements`
 Starting source: `58339fbadfa46ed21371a09854675ed143da8b8f`
 
 ## Result
