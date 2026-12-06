@@ -73,6 +73,13 @@ class AccountApi extends CampusApi {
   }
 
   @override
+  Future<List<ManagedClub>> managedClubs(String token) async =>
+      throw const ApiFailure(
+        'No club administrator assignment found.',
+        statusCode: 403,
+      );
+
+  @override
   Future<void> logout(String token) async => revoked.add(token);
 }
 
@@ -148,6 +155,54 @@ void main() {
       expect(restarted.profile?.email, affairs);
       expect(api.sessions, hasLength(2));
       expect(api.affairsVerified, hasLength(3));
+    },
+  );
+
+  test(
+    'a permission response does not erase a valid remembered session',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+
+      await expectLater(
+        session.authenticated((_) async {
+          throw const ApiFailure('Access denied.', statusCode: 403);
+        }),
+        throwsA(isA<ApiFailure>()),
+      );
+
+      expect(session.signedIn, isTrue);
+      expect(session.profile?.email, student);
+      expect(session.savedAccounts.single.hasSession, isTrue);
+      expect(api.revoked, isEmpty);
+    },
+  );
+
+  test(
+    'stale Club Admin access preserves independent saved sessions',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      await session.signIn(affairs, password, rememberAccount: true);
+
+      final vault = jsonDecode(store.accountVault!) as Map<String, dynamic>;
+      final accounts = (vault['accounts'] as List).cast<Map<String, dynamic>>();
+      accounts.firstWhere((account) => account['id'] == 'student')['portal'] =
+          PortalRole.clubAdmin.name;
+      store.accountVault = jsonEncode(vault);
+
+      final restarted = StudentSession(api: api, store: store);
+      addTearDown(restarted.dispose);
+      await restarted.restore();
+      expect(restarted.portal, PortalRole.studentAffairs);
+
+      expect(await restarted.switchAccount('student'), isTrue);
+      expect(restarted.signedIn, isTrue);
+      expect(restarted.portal, PortalRole.student);
+      expect(restarted.savedAccounts.first.hasSession, isTrue);
+      expect(api.revoked, isEmpty);
+
+      expect(await restarted.switchAccount('affairs'), isTrue);
+      expect(restarted.profile?.email, affairs);
+      expect(api.revoked, isEmpty);
     },
   );
 

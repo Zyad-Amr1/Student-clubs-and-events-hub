@@ -207,34 +207,49 @@ class _ClubManagementFormState extends State<ClubManagementForm> {
                       : widget.club?.logoUrl ?? widget.request?.logoUrl,
                 ),
               ),
+              const SizedBox(height: CampusSpacing.section),
               Wrap(
                 alignment: WrapAlignment.center,
-                spacing: 10,
-                runSpacing: 8,
+                spacing: 12,
+                runSpacing: 12,
                 children: [
-                  FilledButton.icon(
-                    onPressed: _busy ? null : _selectImage,
-                    icon: const Icon(Icons.add_a_photo_outlined),
-                    label: Text(
-                      _image == null ? 'Choose logo' : 'Logo selected',
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.tonalIcon(
+                      onPressed: _busy ? null : _selectImage,
+                      icon: const Icon(Icons.add_a_photo_outlined),
+                      label: Text(
+                        _image == null ? 'Choose logo' : 'Logo selected',
+                      ),
                     ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _removeLogo,
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Remove logo'),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _removeLogo,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Remove logo'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: CampusColors.redFg,
+                      ),
+                    ),
                   ),
                 ],
               ),
               if (_error != null)
                 CampusFeedback(_error!, icon: Icons.error_outline),
               if (_busy) const LinearProgressIndicator(),
-              FilledButton(
-                onPressed: _busy ? null : _save,
-                child: Text(
-                  editingClub || widget.request != null
-                      ? 'Save changes'
-                      : 'Submit request',
+              const SizedBox(height: CampusSpacing.section),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton(
+                  onPressed: _busy ? null : _save,
+                  child: Text(
+                    editingClub || widget.request != null
+                        ? 'Save changes'
+                        : 'Submit request',
+                  ),
                 ),
               ),
             ],

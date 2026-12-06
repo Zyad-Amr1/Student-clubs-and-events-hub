@@ -68,16 +68,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit day and availability'));
+    await tester.tap(find.text('Edit availability'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Start time'), findsWidgets);
-    final save = find.text('Save interview day');
+    expect(find.textContaining('Starts'), findsWidgets);
+    final save = find.text('Save availability changes');
     await tester.scrollUntilVisible(
       save,
       160,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('Scheduling capacity: 6 appointments'), findsOneWidget);
+    expect(
+      find.text('Available schedule capacity: 6 appointments'),
+      findsOneWidget,
+    );
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(saved, isTrue);

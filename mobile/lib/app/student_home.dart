@@ -510,7 +510,7 @@ class _StudentDashboardViewState extends State<_StudentDashboardView> {
                       child: SizedBox(
                         width: 74,
                         height: 74,
-                        child: _eventArtwork(listing.event.title),
+                        child: _eventArtwork(listing),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -752,14 +752,32 @@ class _ClubUpcomingEvent {
   final CampusEvent event;
 }
 
-Widget _eventArtwork(String title) {
-  final normalized = title.toLowerCase();
-  final path = normalized.contains('workshop') || normalized.contains('robot')
-      ? 'assets/images/events/workshop-reference.jpg'
-      : 'assets/images/events/hackathon-reference.jpg';
+Widget _eventArtwork(_ClubUpcomingEvent listing) {
+  final title = listing.event.title.toLowerCase();
+  final category = listing.club.category.toLowerCase();
+  final path = title.contains('hackathon')
+      ? 'assets/images/events/hackathon-reference.jpg'
+      : title.contains('robotics') || title.contains('prototype')
+      ? 'assets/images/gallery/robotics-prototype.jpg'
+      : title.contains('workshop')
+      ? 'assets/images/gallery/collaborative-workshop.jpg'
+      : category.contains('sport') || category.contains('athletic')
+      ? 'assets/images/gallery/sports.jpg'
+      : category.contains('art') || category.contains('music')
+      ? 'assets/images/gallery/arts.jpg'
+      : category.contains('social') || category.contains('community')
+      ? 'assets/images/gallery/social-impact.jpg'
+      : category.contains('entrepreneur') || category.contains('leadership')
+      ? 'assets/images/gallery/entrepreneurship.jpg'
+      : category.contains('engineering')
+      ? 'assets/images/gallery/engineering.jpg'
+      : category.contains('techn') || category.contains('comput')
+      ? 'assets/images/gallery/technology.jpg'
+      : 'assets/images/campus/campus-header-reference.jpg';
   return Image.asset(
     path,
     fit: BoxFit.cover,
+    semanticLabel: '${listing.club.category} event artwork',
     errorBuilder: (_, _, _) => const ColoredBox(
       color: CampusColors.lavender,
       child: Icon(Icons.event_rounded, color: CampusColors.purple),

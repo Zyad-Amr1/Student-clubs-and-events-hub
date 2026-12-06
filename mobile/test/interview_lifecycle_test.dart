@@ -134,8 +134,8 @@ void main() {
     final session = await launch(
       tester,
       const StudentInterviewScreen.forApplication(
-        'expired-app',
-        'Robotics Club',
+        applicationId: 'expired-app',
+        clubName: 'Robotics Club',
       ),
       transport,
     );
@@ -231,7 +231,7 @@ void main() {
         ),
         transport,
       );
-      await tester.tap(find.text('Generate schedule'));
+      await tester.tap(find.text('Generate and review schedule'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel appointment').first);
       await tester.pumpAndSettle();
@@ -245,7 +245,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Campus closure');
       await tester.tap(find.text('Confirm cancellation'));
       await tester.pumpAndSettle();
-      expect(find.text('Cancelled'), findsOneWidget);
+      expect(find.text('Cancelled'), findsWidgets);
 
       final record = find.text('Record Attended');
       await tester.ensureVisible(record);
@@ -254,7 +254,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Record attendance'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Attended'), findsOneWidget);
+      expect(find.textContaining('Attended'), findsWidgets);
       await tester.pumpWidget(const SizedBox.shrink());
       session.dispose();
     },

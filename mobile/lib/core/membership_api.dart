@@ -15,6 +15,7 @@ class MembershipApplication {
   String get statusLabel => switch (status) {
     'interview_required' => 'Interview Required',
     'accepted' => 'Accepted',
+    'rejected' => 'Rejected',
     _ => 'Pending',
   };
 }
@@ -57,17 +58,17 @@ extension MembershipApi on CampusApi {
     );
   }
 
-  Future<void> reviewApplication(
+  Future<MembershipApplication> reviewApplication(
     String token,
     String clubId,
     String applicationId,
     String decision,
-  ) async {
+  ) async => MembershipApplication.fromJson(
     await _request(
       'POST',
       '${_clubApplications(clubId)}/${Uri.encodeComponent(applicationId)}/decision',
       token: token,
       body: {'decision': decision},
-    );
-  }
+    ),
+  );
 }

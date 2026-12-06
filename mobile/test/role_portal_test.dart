@@ -246,7 +246,7 @@ void main() {
   });
 
   test(
-    'Stored portal is reverified and revoked membership denies restoration',
+    'Revoked club assignment restores as a signed-in student account',
     () async {
       final backend = PortalTransport()..allowClub = false;
       final store = PortalMemoryStore()
@@ -255,31 +255,36 @@ void main() {
       final session = StudentSession(api: portalApi(backend), store: store);
       await session.restore();
       expect(session.ready, true);
-      expect(session.signedIn, false);
-      expect(store.token, isNull);
-      expect(store.clears, 1);
+      expect(session.signedIn, true);
+      expect(session.portal, PortalRole.student);
+      expect(store.token, 'saved-jwt');
+      expect(store.portal, PortalRole.student.name);
+      expect(store.clears, 0);
       session.dispose();
     },
   );
 
-  test('Active club membership is revoked during refresh', () async {
-    final backend = PortalTransport();
-    final store = PortalMemoryStore();
-    final session = StudentSession(api: portalApi(backend), store: store);
-    await session.signIn(
-      'admin@example.edu',
-      'password',
-      portal: PortalRole.clubAdmin,
-    );
-    backend.allowClub = false;
-    await expectLater(
-      session.refreshPortalAccess(),
-      throwsA(isA<ApiFailure>().having((e) => e.statusCode, 'statusCode', 403)),
-    );
-    expect(session.signedIn, false);
-    expect(store.token, isNull);
-    session.dispose();
-  });
+  test(
+    'Revoked club assignment downgrades portal without revoking session',
+    () async {
+      final backend = PortalTransport();
+      final store = PortalMemoryStore();
+      final session = StudentSession(api: portalApi(backend), store: store);
+      await session.signIn(
+        'admin@example.edu',
+        'password',
+        portal: PortalRole.clubAdmin,
+      );
+      backend.allowClub = false;
+      await session.refreshPortalAccess();
+      expect(session.signedIn, true);
+      expect(session.portal, PortalRole.student);
+      expect(session.managedClubs, isEmpty);
+      expect(store.token, 'test-portal-jwt');
+      expect(store.portal, PortalRole.student.name);
+      session.dispose();
+    },
+  );
 
   testWidgets('Welcome offers shared sign-in and student registration', (
     tester,

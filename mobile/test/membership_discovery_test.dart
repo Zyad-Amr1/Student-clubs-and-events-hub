@@ -117,7 +117,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Interview Required'), findsOneWidget);
     final accept = find.text('Accept membership');
-    await tester.ensureVisible(accept);
+    final listScroll = find
+        .descendant(
+          of: find.byType(ListView).last,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
+        .first;
+    await tester.drag(listScroll, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(accept).bottom,
+      lessThanOrEqualTo(tester.view.physicalSize.height),
+    );
     await tester.tap(accept);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm'));
@@ -127,6 +142,60 @@ void main() {
     await tester.ensureVisible(manage);
     await tester.tap(manage);
     await tester.pumpAndSettle();
-    expect(find.text('Publish interview day'), findsOneWidget);
+    expect(find.text('Create Interview Day'), findsOneWidget);
   });
+
+  testWidgets(
+    'a committed membership decision survives a forbidden list refresh',
+    (tester) async {
+      const path = '/api/v1/club-admin/clubs/$clubId/applications';
+      var committed = false;
+      var listReads = 0;
+      final transport = FakeApiTransport((call) {
+        switch ((call.method, call.uri.path)) {
+          case ('GET', '/api/v1/auth/me'):
+            return ok(profileJson);
+          case ('GET', path):
+            listReads++;
+            if (listReads > 1) {
+              return ApiReply(
+                403,
+                jsonEncode({'detail': 'Club administrator access required.'}),
+              );
+            }
+            return ok({
+              'applications': [_application('pending', 'first')],
+              'has_more': false,
+            });
+          case ('POST', '$path/first/decision'):
+            committed = true;
+            expect(jsonDecode(call.body!), {'decision': 'accepted'});
+            return ok(_application('accepted', 'first'));
+          default:
+            fail('Unexpected request: ${call.method} ${call.uri.path}');
+        }
+      });
+      final session = await launch(
+        tester,
+        const MembershipScreen(
+          club: ManagedClub(id: clubId, name: 'Robotics Club'),
+        ),
+        transport,
+      );
+
+      await tester.tap(find.text('Accept membership'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await tester.pumpAndSettle();
+
+      expect(committed, isTrue);
+      expect(session.signedIn, isTrue);
+      expect(find.text('Sign in again to see applications.'), findsNothing);
+      expect(find.text('Accepted'), findsOneWidget);
+      expect(
+        find.textContaining('administrator access required'),
+        findsOneWidget,
+      );
+    },
+  );
 }

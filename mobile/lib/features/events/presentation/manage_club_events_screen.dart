@@ -19,6 +19,7 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
   int _total = 0;
   bool _busy = false;
   String? _error;
+  String? _statusFilter;
 
   @override
   void initState() {
@@ -38,8 +39,12 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
     final page = reset ? 1 : _page;
     try {
       final result = await session.authenticated(
-        (token) =>
-            session.api.managedClubEvents(token, widget.club.id, page: page),
+        (token) => session.api.managedClubEvents(
+          token,
+          widget.club.id,
+          page: page,
+          status: _statusFilter,
+        ),
       );
       if (!mounted) return;
       if (reset) _events.clear();
@@ -139,6 +144,36 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
                 icon: const Icon(Icons.add),
                 label: const Text('Create Event'),
               ),
+              const SizedBox(height: 12),
+              Text(
+                'Filter by status',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in const [
+                    (label: 'All', value: null),
+                    (label: 'Draft', value: 'draft'),
+                    (label: 'Pending', value: 'pending'),
+                    (label: 'Approved', value: 'approved'),
+                    (label: 'Rejected', value: 'rejected'),
+                    (label: 'Cancelled', value: 'cancelled'),
+                  ])
+                    ChoiceChip(
+                      label: Text(option.label),
+                      selected: _statusFilter == option.value,
+                      onSelected: _busy
+                          ? null
+                          : (_) {
+                              setState(() => _statusFilter = option.value);
+                              _load(reset: true);
+                            },
+                    ),
+                ],
+              ),
               if (_busy) const LinearProgressIndicator(),
               if (_error case final error?)
                 CampusFeedback(
@@ -148,7 +183,7 @@ class _ManageClubEventsScreenState extends State<ManageClubEventsScreen> {
                 )
               else if (!_busy && _events.isEmpty)
                 const CampusFeedback(
-                  'There are no events for this club yet.',
+                  'There are no events matching this status.',
                   icon: Icons.event_busy_outlined,
                 ),
               for (final event in _events)

@@ -253,8 +253,8 @@ class _MyEventsScreenState extends State<MyEventsScreen> {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => StudentInterviewScreen.forApplication(
-            appointment['application_id'] as String,
-            appointment['club_name'] as String,
+            applicationId: appointment['application_id'] as String,
+            clubName: appointment['club_name'] as String,
           ),
         ),
       );

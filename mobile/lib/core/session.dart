@@ -231,8 +231,9 @@ class StudentSession extends ChangeNotifier {
     _restoreError = null;
   }
 
-  bool _authorizationLost(ApiFailure error) =>
-      error.statusCode == 401 || error.statusCode == 403;
+  // A 403 denies an operation or portal; it does not invalidate the token.
+  // Only 401 means the server no longer accepts this session.
+  bool _authorizationLost(ApiFailure error) => error.statusCode == 401;
 
   Future<void> _restoreToken(
     String token,
@@ -244,12 +245,30 @@ class StudentSession extends ChangeNotifier {
     if (expectedId != null && user.id != expectedId) {
       throw const ApiFailure('Please sign in again.', statusCode: 401);
     }
-    final choice =
-        preferred ??
-        (user.accountType == 'student_affairs'
-            ? PortalRole.studentAffairs
-            : PortalRole.student);
-    final clubs = await _verifyPortal(token, user, choice);
+    var portalDowngraded = false;
+    var choice = switch (user.accountType) {
+      'student_affairs' => PortalRole.studentAffairs,
+      'student' =>
+        preferred == PortalRole.clubAdmin
+            ? PortalRole.clubAdmin
+            : PortalRole.student,
+      _ => preferred ?? PortalRole.student,
+    };
+    late final List<ManagedClub> clubs;
+    try {
+      clubs = await _verifyPortal(token, user, choice);
+    } on ApiFailure catch (error) {
+      // A remembered Club Admin can lose its assignment while the student
+      // account remains valid. Keep the account signed in with Student access.
+      if (error.statusCode != 403 ||
+          choice != PortalRole.clubAdmin ||
+          user.accountType != 'student') {
+        rethrow;
+      }
+      choice = PortalRole.student;
+      clubs = const [];
+      portalDowngraded = true;
+    }
     final remembered = _accounts[user.id];
     if (remembered != null) {
       await _writeAccounts({
@@ -267,6 +286,11 @@ class StudentSession extends ChangeNotifier {
       await _writeAccounts(_accounts, expectedId);
     }
     _activate(token, user, choice, clubs);
+    if (portalDowngraded &&
+        !_usingAccountVault &&
+        store is PortalPreferenceStore) {
+      await (store as PortalPreferenceStore).writePortal(choice.name);
+    }
   }
 
   Future<List<ManagedClub>> _verifyPortal(
@@ -516,7 +540,40 @@ class StudentSession extends ChangeNotifier {
     final currentPortal = _portal;
     await authenticated((token) async {
       final user = await api.profile(token);
-      final clubs = await _verifyPortal(token, user, currentPortal);
+      late final List<ManagedClub> clubs;
+      try {
+        clubs = await _verifyPortal(token, user, currentPortal);
+      } on ApiFailure catch (error) {
+        if (error.statusCode != 403 ||
+            currentPortal != PortalRole.clubAdmin ||
+            user.accountType != 'student') {
+          rethrow;
+        }
+        if (_token != token || _portal != currentPortal) return;
+        _profile = user;
+        _managedClubs = const [];
+        _portal = PortalRole.student;
+        final remembered = _accounts[user.id];
+        if (remembered != null) {
+          await _writeAccounts({
+            ..._accounts,
+            user.id: _RememberedAccount(
+              id: user.id,
+              email: user.email,
+              fullName: user.fullName,
+              portal: PortalRole.student,
+              picture: user.picture,
+              token: token,
+            ),
+          }, _persistedAccountId);
+        } else if (!_usingAccountVault && store is PortalPreferenceStore) {
+          await (store as PortalPreferenceStore).writePortal(
+            PortalRole.student.name,
+          );
+        }
+        notifyListeners();
+        return;
+      }
       if (_token != token || _portal != currentPortal) return;
       _profile = user;
       _managedClubs = clubs;

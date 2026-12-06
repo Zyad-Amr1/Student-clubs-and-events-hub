@@ -8,6 +8,7 @@ part 'membership_api.dart';
 part 'club_head_api.dart';
 part 'club_gallery_api.dart';
 part 'interview_api.dart';
+part 'notifications_api.dart';
 
 typedef JsonObject = Map<String, dynamic>;
 
@@ -667,12 +668,13 @@ class CampusApi {
     String token,
     String clubId, {
     int page = 1,
+    String? status,
   }) async {
     final json = await _request(
       'GET',
       '/api/v1/clubs/${Uri.encodeComponent(clubId)}/events',
       token: token,
-      query: {'page': '$page', 'page_size': '20'},
+      query: {'page': '$page', 'page_size': '20', 'status': ?status},
     );
     return ManagedEventPage.fromJson(json);
   }

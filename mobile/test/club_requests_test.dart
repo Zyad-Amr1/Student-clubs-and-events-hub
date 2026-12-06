@@ -206,7 +206,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Legacy Science'), findsOneWidget);
     final save = find.text('Save changes');
-    await tester.ensureVisible(save);
+    await tester.scrollUntilVisible(
+      save,
+      160,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();

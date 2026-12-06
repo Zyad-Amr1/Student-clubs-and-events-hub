@@ -346,4 +346,50 @@ void main() {
       );
     },
   );
+
+  test(
+    'notification feed and acknowledgement use the active bearer token',
+    () async {
+      final fake = FakeApiTransport((call) {
+        if (call.method == 'GET' &&
+            call.uri.path == '/api/v1/me/notifications') {
+          return ok({
+            'notifications': [
+              {
+                'id': 'notice-1',
+                'kind': 'reservation_confirmed',
+                'message': 'Reservation confirmed.',
+                'entity_type': 'reservation',
+                'entity_id': 'reservation-1',
+                'target': {'event_id': 'event-1'},
+                'created_at': '2026-12-06T10:00:00Z',
+              },
+            ],
+          });
+        }
+        if (call.method == 'POST' &&
+            call.uri.path == '/api/v1/me/notifications/notice-1/read') {
+          return const ApiReply(204, '');
+        }
+        fail('Unexpected request: ${call.method} ${call.uri.path}');
+      });
+      final api = CampusApi(
+        transport: fake,
+        baseUri: Uri.parse('http://10.0.2.2:8000'),
+      );
+
+      final notifications = await api.unreadNotifications('active-token');
+      expect(notifications.single.kind, 'reservation_confirmed');
+      await api.markNotificationRead('active-token', 'notice-1');
+
+      expect(fake.calls, hasLength(2));
+      expect(
+        fake.calls.every(
+          (call) => call.headers['Authorization'] == 'Bearer active-token',
+        ),
+        isTrue,
+      );
+      expect(fake.calls.last.method, 'POST');
+    },
+  );
 }

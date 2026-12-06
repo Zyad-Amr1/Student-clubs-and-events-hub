@@ -19,6 +19,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
   bool _more = false;
   int _page = 1;
   String? _error;
+  String? _feedback;
 
   @override
   void initState() {
@@ -71,6 +72,8 @@ class _MembershipScreenState extends State<MembershipScreen> {
         content: Text(
           decision == 'accepted'
               ? 'Accept ${application.applicantName} as a member?'
+              : decision == 'rejected'
+              ? 'Reject ${application.applicantName}\'s membership application?'
               : 'Require an interview for ${application.applicantName}?',
         ),
         actions: [
@@ -90,10 +93,12 @@ class _MembershipScreenState extends State<MembershipScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _feedback = null;
     });
-    var saved = false;
+    final operatorId = session.profile?.id;
+    MembershipApplication? updated;
     try {
-      await session.authenticated(
+      updated = await session.authenticated(
         (token) => session.api.reviewApplication(
           token,
           widget.club!.id,
@@ -101,13 +106,25 @@ class _MembershipScreenState extends State<MembershipScreen> {
           decision,
         ),
       );
-      saved = true;
     } on ApiFailure catch (error) {
       _error = error.message;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (mounted && saved) await _load(reset: true);
+    if (!mounted || updated == null) return;
+    if (session.profile?.id != operatorId) {
+      setState(() {
+        _feedback = 'The decision was saved before the account changed.';
+        _error = 'Reopen applications with the currently selected account.';
+      });
+      return;
+    }
+    setState(() {
+      final index = _items.indexWhere((item) => item.id == updated!.id);
+      if (index >= 0) _items[index] = updated!;
+      _feedback = '${updated!.applicantName}: ${updated.statusLabel}.';
+    });
+    await _load(reset: true);
   }
 
   @override
@@ -160,6 +177,12 @@ class _MembershipScreenState extends State<MembershipScreen> {
                   ),
                 ),
               if (_busy) const LinearProgressIndicator(),
+              if (_feedback != null)
+                CampusFeedback(
+                  _feedback!,
+                  icon: Icons.check_circle_outline,
+                  key: const ValueKey('membership-feedback'),
+                ),
               if (_error != null)
                 CampusFeedback(
                   _error!,
@@ -223,6 +246,12 @@ class _MembershipScreenState extends State<MembershipScreen> {
                                     ? null
                                     : () => _review(application, 'accepted'),
                                 child: const Text('Accept membership'),
+                              ),
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _review(application, 'rejected'),
+                                child: const Text('Reject application'),
                               ),
                             ],
                           ),

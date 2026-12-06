@@ -497,12 +497,6 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.switch_account_outlined),
                   title: const Text('Switch account'),
-                  onTap: () =>
-                      open(const SavedAccountsScreen(switchOnly: true)),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.manage_accounts_outlined),
-                  title: const Text('Manage saved accounts'),
                   onTap: () => open(const SavedAccountsScreen()),
                 ),
               ],

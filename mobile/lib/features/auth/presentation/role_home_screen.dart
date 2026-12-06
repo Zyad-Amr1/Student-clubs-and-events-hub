@@ -11,7 +11,6 @@ import 'package:campusconnect/features/clubs/presentation/club_requests_screen.d
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/interview_screens.dart';
 import 'package:campusconnect/features/clubs/presentation/club_lifecycle_screen.dart';
-import 'package:campusconnect/features/events/presentation/create_event_screen.dart';
 import 'package:campusconnect/features/events/presentation/manage_club_events_screen.dart';
 import 'package:campusconnect/features/events/presentation/review_events_screen.dart';
 import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
@@ -250,23 +249,6 @@ class _RoleHomeScreenState extends State<RoleHomeScreen> {
                         ),
                       ),
                       if (club.isActive) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              key: ValueKey('create-event-${club.id}'),
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => CreateEventScreen(club: club),
-                                ),
-                              ),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Create Event'),
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1, indent: 16, endIndent: 16),
                         _PortalAction(
                           'Manage Events',
                           Icons.event_note_outlined,

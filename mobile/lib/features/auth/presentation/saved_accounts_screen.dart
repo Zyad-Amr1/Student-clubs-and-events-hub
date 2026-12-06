@@ -119,6 +119,8 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
               ? 'Choose an account'
               : widget.switchOnly
               ? 'Switch account'
+              : session.signedIn
+              ? 'Switch or manage accounts'
               : 'Saved accounts',
         ),
       ),
@@ -211,11 +213,24 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
                             account.fullName,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          Chip(
+                          Container(
                             key: ValueKey('saved-account-role-${account.id}'),
-                            label: Text(account.portal.label),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: CampusColors.purple,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              account.portal.label,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ],
                       ),

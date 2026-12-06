@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'api_client_test.dart';
 import 'event_workflow_test.dart' show eventId;
 
+const secondEventId = '44444444-4444-4444-8444-444444444444';
+
 Future<void> scrollCalendarTo(WidgetTester tester, Finder target) async {
   final currentList = find.byType(ListView).last;
   final scrollable = find
@@ -440,6 +442,11 @@ void main() {
         'ends_at': null,
         'seat_capacity': 20,
       };
+      final secondEvent = {
+        ...event,
+        'id': secondEventId,
+        'title': 'Open Campus Workshop',
+      };
       var reservationRequests = 0;
       final transport = FakeApiTransport((call) {
         switch ((call.method, call.uri.path)) {
@@ -455,8 +462,8 @@ void main() {
           case ('GET', '/api/v1/clubs/$clubId'):
             return ok({
               'club': clubJson,
-              'events': [event],
-              'total': 1,
+              'events': [event, secondEvent],
+              'total': 2,
             });
           case ('GET', '/api/v1/me/reservations'):
             reservationRequests++;
@@ -482,6 +489,26 @@ void main() {
       expect(find.text('No upcoming events'), findsNothing);
       expect(find.text('No upcoming reservations'), findsNothing);
       expect(find.text('Confirmed'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/images/gallery/robotics-prototype.jpg',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/images/gallery/collaborative-workshop.jpg',
+        ),
+        findsOneWidget,
+      );
     },
   );
 }

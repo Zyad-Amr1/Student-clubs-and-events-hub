@@ -10,6 +10,7 @@ import 'package:campusconnect/features/auth/presentation/profile_screen.dart';
 import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/clubs_screen.dart';
 import 'package:campusconnect/features/auth/presentation/role_home_screen.dart';
+import 'package:campusconnect/shared/widgets/in_app_notification_host.dart';
 import 'package:material_ui/material_ui.dart';
 
 class StudentSessionScope extends InheritedNotifier<StudentSession> {
@@ -38,6 +39,8 @@ class CampusConnectApp extends StatefulWidget {
 }
 
 class _CampusConnectAppState extends State<CampusConnectApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   late final StudentSession _session;
 
   @override
@@ -62,10 +65,17 @@ class _CampusConnectAppState extends State<CampusConnectApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'CampusConnect',
     debugShowCheckedModeBanner: false,
+    navigatorKey: _navigatorKey,
+    scaffoldMessengerKey: _messengerKey,
     theme: CampusConnectTheme.light,
     builder: (context, child) => StudentSessionScope(
       session: _session,
-      child: child ?? const SizedBox.shrink(),
+      child: InAppNotificationHost(
+        session: _session,
+        navigatorKey: _navigatorKey,
+        messengerKey: _messengerKey,
+        child: child ?? const SizedBox.shrink(),
+      ),
     ),
     initialRoute: AppRoutes.home,
     routes: {
