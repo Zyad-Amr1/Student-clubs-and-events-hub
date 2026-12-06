@@ -47,3 +47,79 @@ def test_membership_application_and_club_scope(draft_client, draft_test_engine, 
     assert [item["id"] for item in draft_client.get(
         "/api/v1/me/memberships", headers=student
     ).json()["applications"]] == [second.json()["id"]]
+
+
+def test_membership_acceptance_is_visible_and_notifies_only_the_applicant(
+    draft_client, draft_test_engine, scenario,
+):
+    ids, headers = scenario["ids"], scenario["headers"]
+    club_id = ids["club"]
+    grant_admin(draft_test_engine, club_id, ids["owner"])
+    submitted = draft_client.post(
+        f"/api/v1/clubs/{club_id}/applications", headers=headers["student"]
+    )
+    application_id = submitted.json()["id"]
+    decision_path = (
+        f"/api/v1/club-admin/clubs/{club_id}/applications/"
+        f"{application_id}/decision"
+    )
+
+    accepted = draft_client.post(
+        decision_path, headers=headers["owner"], json={"decision": "accepted"}
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "accepted"
+    admin_row = draft_client.get(
+        f"/api/v1/club-admin/clubs/{club_id}/applications",
+        headers=headers["owner"],
+    ).json()["applications"][0]
+    assert admin_row["status"] == "accepted"
+    assert draft_client.get(
+        "/api/v1/me/memberships", headers=headers["student"]
+    ).json()["applications"][0]["id"] == application_id
+
+    notices = draft_client.get(
+        "/api/v1/me/notifications", headers=headers["student"]
+    ).json()["notifications"]
+    assert len(notices) == 1
+    assert notices[0]["kind"] == "membership_accepted"
+    assert notices[0]["target"]["application_id"] == application_id
+    assert draft_client.get(
+        "/api/v1/me/notifications", headers=headers["owner"]
+    ).json()["notifications"] == []
+
+    duplicate = draft_client.post(
+        decision_path, headers=headers["owner"], json={"decision": "accepted"}
+    )
+    assert duplicate.status_code == 409
+    assert len(draft_client.get(
+        "/api/v1/me/notifications", headers=headers["student"]
+    ).json()["notifications"]) == 1
+
+
+def test_membership_rejection_is_a_persisted_decision_and_notification(
+    draft_client, draft_test_engine, scenario,
+):
+    ids, headers = scenario["ids"], scenario["headers"]
+    club_id = ids["club"]
+    grant_admin(draft_test_engine, club_id, ids["owner"])
+    application = draft_client.post(
+        f"/api/v1/clubs/{club_id}/applications", headers=headers["student"]
+    ).json()
+    decision = draft_client.post(
+        f"/api/v1/club-admin/clubs/{club_id}/applications/{application['id']}/decision",
+        headers=headers["owner"],
+        json={"decision": "rejected"},
+    )
+    assert decision.status_code == 200, decision.text
+    assert decision.json()["status"] == "rejected"
+    assert draft_client.get(
+        "/api/v1/me/applications", headers=headers["student"]
+    ).json()["applications"][0]["status"] == "rejected"
+    assert draft_client.get(
+        "/api/v1/me/memberships", headers=headers["student"]
+    ).json()["applications"] == []
+    notices = draft_client.get(
+        "/api/v1/me/notifications", headers=headers["student"]
+    ).json()["notifications"]
+    assert len(notices) == 1 and notices[0]["kind"] == "membership_rejected"

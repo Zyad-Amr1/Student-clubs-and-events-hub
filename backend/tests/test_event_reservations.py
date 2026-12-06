@@ -245,6 +245,19 @@ def test_fifo_waitlist_promotion_is_atomic_and_returns_to_next_student(
     assert second_state["reservations"][0]["waitlist_position"] == 1
     assert sum(row.status == "confirmed" for row in reservations_for(draft_test_engine, event_id)) == 1
 
+    promoted_notices = draft_client.get(
+        "/api/v1/me/notifications", headers=first_waiter
+    ).json()["notifications"]
+    assert len(promoted_notices) == 1
+    assert promoted_notices[0]["kind"] == "reservation_confirmed"
+    assert promoted_notices[0]["target"]["event_id"] == event_id
+    shifted_notices = draft_client.get(
+        "/api/v1/me/notifications", headers=second_waiter
+    ).json()["notifications"]
+    assert len(shifted_notices) == 1
+    assert shifted_notices[0]["kind"] == "reservation_waitlist_position"
+    assert "from 2 to 1" in shifted_notices[0]["message"]
+
     assert cancel_reservation(draft_client, event_id, first_waiter).status_code == 204
     second_state = draft_client.get("/api/v1/me/reservations", headers=second_waiter).json()
     assert second_state["reservations"][0]["status"] == "confirmed"

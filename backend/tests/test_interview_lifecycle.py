@@ -70,6 +70,16 @@ def test_expiry_new_day_notices_and_attendance(
     now = datetime.now(timezone.utc)
     date = now.date() + timedelta(days=2)
     day, payload = setup_day(client, admin, owner, date, [])
+    available = client.get("/api/v1/me/notifications", headers=student).json()[
+        "notifications"
+    ]
+    assert {row["kind"] for row in available} == {
+        "interview_required",
+        "interview_day_available",
+    }
+    assert client.get("/api/v1/me/notifications", headers=owner).json()[
+        "notifications"
+    ] == []
     assert choose(client, path, student, day).json()["status"] == "unscheduled"
     notice_url = "/api/v1/me/interview-notices"
     assert [row["kind"] for row in client.get(notice_url, headers=student).json()["notices"]] == ["day_posted"]

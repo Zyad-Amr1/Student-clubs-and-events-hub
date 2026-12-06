@@ -11,7 +11,7 @@ class MembershipApplication(Base):
     __tablename__ = "membership_applications"
     __table_args__ = (
         UniqueConstraint("club_id", "student_id", name="uq_membership_applications_club_student"),
-        CheckConstraint("status IN ('pending', 'interview_required', 'accepted')",
+        CheckConstraint("status IN ('pending', 'interview_required', 'accepted', 'rejected')",
                         name="ck_membership_applications_status"),
         Index("ix_membership_applications_student", "student_id", "submitted_at"),
     )

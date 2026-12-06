@@ -20,6 +20,7 @@ from app.models.club import Club, ClubApprovalStatus
 from app.models.event import Event, EventApprovalStatus
 from app.models.event_reservation import EventReservation
 from app.models.user import AccountType, User
+from app.notifications.service import add_notification
 
 router = APIRouter(prefix="/api/v1", tags=["Student Event Reservations"])
 
@@ -96,7 +97,7 @@ def _reservation_response(
     )
 
 
-def _promote_next_waitlisted(db: Session, event_id: UUID) -> None:
+def _promote_next_waitlisted(db: Session, event_id: UUID) -> EventReservation | None:
     """Promote the earliest still-active Student in this event's FIFO queue."""
     next_reservation = db.scalar(
         select(EventReservation)
@@ -113,6 +114,7 @@ def _promote_next_waitlisted(db: Session, event_id: UUID) -> None:
     )
     if next_reservation is not None:
         next_reservation.status = _CONFIRMED
+    return next_reservation
 
 
 @router.post(
@@ -207,8 +209,25 @@ def cancel_event_reservation(
     if event.cancelled_at is not None or reservation.status == "cancelled":
         raise HTTPException(status_code=409, detail="This event reservation was cancelled")
 
+    waitlist_before = db.scalars(
+        select(EventReservation)
+        .join(User, User.id == EventReservation.user_id)
+        .where(
+            EventReservation.event_id == event.id,
+            EventReservation.status == _WAITLISTED,
+            User.is_active.is_(True),
+            User.account_type == AccountType.STUDENT,
+        )
+        .order_by(EventReservation.id.asc())
+        .with_for_update(of=EventReservation)
+    ).all()
+    previous_positions = {
+        item.id: position for position, item in enumerate(waitlist_before, start=1)
+    }
     released_confirmed_seat = reservation.status == _CONFIRMED
     db.delete(reservation)
+    db.flush()
+    promoted = None
     if (
         released_confirmed_seat
         and _is_reservable(event, club)
@@ -221,7 +240,59 @@ def cancel_event_reservation(
             )
         ) or 0
         if confirmed_count < event.seat_capacity:
-            _promote_next_waitlisted(db, event.id)
+            promoted = _promote_next_waitlisted(db, event.id)
+
+    if promoted is not None:
+        add_notification(
+            db,
+            user_id=promoted.user_id,
+            transition_key=f"reservation:{promoted.id}:confirmed",
+            kind="reservation_confirmed",
+            message=f"Your reservation for {event.title} is now confirmed.",
+            entity_type="reservation",
+            entity_id=str(promoted.id),
+            target={
+                "reservation_id": promoted.id,
+                "event_id": str(event.id),
+                "club_id": str(club.id),
+            },
+        )
+
+    waitlist_after = db.scalars(
+        select(EventReservation)
+        .join(User, User.id == EventReservation.user_id)
+        .where(
+            EventReservation.event_id == event.id,
+            EventReservation.status == _WAITLISTED,
+            User.is_active.is_(True),
+            User.account_type == AccountType.STUDENT,
+        )
+        .order_by(EventReservation.id.asc())
+    ).all()
+    for position, item in enumerate(waitlist_after, start=1):
+        previous = previous_positions.get(item.id)
+        if previous is None or previous == position:
+            continue
+        add_notification(
+            db,
+            user_id=item.user_id,
+            transition_key=(
+                f"reservation:{item.id}:waitlist:{previous}-to-{position}:"
+                f"after-cancel:{reservation.id}"
+            ),
+            kind="reservation_waitlist_position",
+            message=(
+                f"Your waitlist position for {event.title} changed from "
+                f"{previous} to {position}."
+            ),
+            entity_type="reservation",
+            entity_id=str(item.id),
+            target={
+                "reservation_id": item.id,
+                "event_id": str(event.id),
+                "club_id": str(club.id),
+            },
+        )
 
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

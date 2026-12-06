@@ -1,7 +1,7 @@
 """Draft creation requires a verified Student with a club-specific DB grant."""
 
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
@@ -39,12 +39,26 @@ def list_managed_events(
     db: Annotated[Session, Depends(get_db)],
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status_filter: Annotated[
+        Literal["draft", "pending", "approved", "rejected", "cancelled"] | None,
+        Query(alias="status"),
+    ] = None,
 ) -> PendingEventPage:
     if identity.user.account_type != AccountType.STUDENT:
         raise HTTPException(403, "Insufficient permissions")
     if db.scalar(_managed_active_club(club_id, identity.user.id)) is None:
         raise HTTPException(404, "Club not found")
-    events = select(Event).where(Event.club_id == club_id)
+    conditions = [Event.club_id == club_id]
+    if status_filter == "cancelled":
+        conditions.append(Event.cancelled_at.is_not(None))
+    elif status_filter is not None:
+        conditions.extend(
+            [
+                Event.approval_status == status_filter,
+                Event.cancelled_at.is_(None),
+            ]
+        )
+    events = select(Event).where(*conditions)
     rows = db.scalars(
         events.order_by(Event.created_at.desc(), Event.id.desc())
         .offset((page - 1) * page_size).limit(page_size)
@@ -52,7 +66,7 @@ def list_managed_events(
     return PendingEventPage(
         events=[DraftEventResponse.model_validate(event) for event in rows],
         page=page, page_size=page_size,
-        total=db.scalar(select(func.count()).select_from(Event).where(Event.club_id == club_id)) or 0,
+        total=db.scalar(select(func.count()).select_from(Event).where(*conditions)) or 0,
     )
 
 

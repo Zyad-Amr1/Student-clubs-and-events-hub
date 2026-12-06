@@ -11,6 +11,7 @@ from app.models.club_gallery_image import ClubGalleryImage
 from app.models.club_head_request import ClubHeadRequest
 from app.models.club_request import ClubRequest  # register club request history
 from app.models.membership_application import MembershipApplication
+from app.models.notification import InAppNotification
 from app.models.interview import InterviewCancellation, InterviewDay, InterviewNotice, InterviewSelection
 from app.models.club_lifecycle import ClubLifecycleAudit, ClubLifecycleNotice
 from app.models.club_administrator import ClubAdministrator  # club-scoped access grants

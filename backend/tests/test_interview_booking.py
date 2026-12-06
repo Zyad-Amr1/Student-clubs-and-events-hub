@@ -90,6 +90,13 @@ def test_interview_booking_capacity_fcfs_and_partial_publication(
 
     assert draft_client.get("/api/v1/me/interview-appointments", headers=first).json()["appointments"] == []
     assert draft_client.post(schedule_path, headers=owner, json=publish(preview[0])).status_code == 204
+    published_notices = draft_client.get(
+        "/api/v1/me/notifications", headers=first
+    ).json()["notifications"]
+    assert any(
+        notice["kind"] == "interview_appointment_published"
+        for notice in published_notices
+    )
     appointments = draft_client.get("/api/v1/me/interview-appointments", headers=first).json()["appointments"]
     assert len(appointments) == 1 and appointments[0]["notice"]
     assert draft_client.get("/api/v1/me/interview-appointments", headers=second).json()["appointments"] == []

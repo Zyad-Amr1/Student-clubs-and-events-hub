@@ -19,6 +19,7 @@ from app.clubs.gallery_router import router as club_gallery_router
 from app.events.router import router as events_router
 from app.events.reservation_router import router as event_reservation_router
 from app.events.review_router import router as event_review_router
+from app.notifications.router import router as notifications_router
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -38,6 +39,7 @@ app.include_router(club_gallery_router)
 app.include_router(events_router)
 app.include_router(event_reservation_router)
 app.include_router(event_review_router)
+app.include_router(notifications_router)
 
 
 @app.middleware("http")

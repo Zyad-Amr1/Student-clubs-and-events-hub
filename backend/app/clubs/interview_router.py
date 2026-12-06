@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 from json import dumps
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -18,6 +18,7 @@ from app.models.interview import (
 )
 from app.models.membership_application import MembershipApplication as Application
 from app.models.user import AccountType, User
+from app.notifications.service import add_notification
 
 router = APIRouter(prefix="/api/v1", tags=["Interviews"])
 ADMIN = "/club-admin/clubs/{club_id}/interview-days"
@@ -156,9 +157,53 @@ def _display_start(day: Day) -> datetime:
     return _at(day.day, min((period["start_minute"] for period in day.periods), default=720))
 
 
-def _notify(db: DB, application_id: UUID, kind: str, event_id: UUID, message: str):
-    db.add(Notice(application_id=application_id, kind=kind,
-                  event_key=f"{kind}:{event_id}", message=message))
+def _notify(
+    db: DB,
+    application_id: UUID,
+    kind: str,
+    event_id: UUID,
+    message: str,
+    *,
+    event_key: str | None = None,
+):
+    application = db.get(Application, application_id)
+    if application is None:
+        return
+    club = db.get(Club, application.club_id)
+    if club is None:
+        return
+    db.add(
+        Notice(
+            application_id=application_id,
+            kind=kind,
+            event_key=event_key or f"{kind}:{event_id}",
+            message=message,
+        )
+    )
+    notification_kind = {
+        "day_posted": "interview_day_available",
+        "confirmed": "interview_appointment_published",
+        "cancelled": "interview_appointment_cancelled",
+    }.get(kind)
+    if notification_kind is None:
+        return
+    add_notification(
+        db,
+        user_id=application.student_id,
+        transition_key=(
+            f"interview:{event_key or f'{kind}:{event_id}'}:{application_id}"
+        ),
+        kind=notification_kind,
+        message=message,
+        entity_type="interview",
+        entity_id=str(event_id),
+        target={
+            "application_id": str(application.id),
+            "club_id": str(club.id),
+            "club_name": club.name,
+            "related_id": str(event_id),
+        },
+    )
 
 
 def _status(selection: Selection, day: Day, now: datetime) -> str:
@@ -208,6 +253,11 @@ def save_day(club_id: UUID, day_date: date, data: DaySetup, identity: Student, d
         db.add(day)
         count = 0
     else:
+        previous_setup = (
+            day.capacity,
+            day.duration_minutes,
+            [dict(period) for period in day.periods],
+        )
         if day.cancelled_at is not None:
             raise HTTPException(409, "This interview day was cancelled. Publish another date.")
         count = _active_count(db, day.id)
@@ -223,13 +273,31 @@ def save_day(club_id: UUID, day_date: date, data: DaySetup, identity: Student, d
     day.duration_minutes = data.duration_minutes
     day.periods = [period.model_dump() for period in data.periods]
     db.flush()
-    if is_new:
+    current_setup = (
+        day.capacity,
+        day.duration_minutes,
+        [dict(period) for period in day.periods],
+    )
+    availability_changed = is_new or previous_setup != current_setup
+    if availability_changed:
         eligible = db.scalars(select(Application.id).join(User, User.id == Application.student_id)
             .where(Application.club_id == club_id, Application.status == "interview_required",
                    User.is_active.is_(True), User.account_type == AccountType.STUDENT))
+        event_key = f"day:{uuid4()}"
+        message = (
+            f"{club.name} posted an interview day for {day.day.isoformat()} UTC."
+            if is_new
+            else f"{club.name} updated interview availability for {day.day.isoformat()} UTC."
+        )
         for application_id in eligible:
-            _notify(db, application_id, "day_posted", day.id,
-                    f"{club.name} posted an interview day for {day.day.isoformat()} UTC.")
+            _notify(
+                db,
+                application_id,
+                "day_posted",
+                day.id,
+                message,
+                event_key=event_key,
+            )
     response = _admin_view(day, count)
     db.commit()
     return response

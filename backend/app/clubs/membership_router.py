@@ -12,6 +12,7 @@ from app.clubs.management_router import DB, Page, Student, _managed_club
 from app.models.club import Club, ClubApprovalStatus
 from app.models.membership_application import MembershipApplication as Application
 from app.models.user import User
+from app.notifications.service import add_notification
 
 router = APIRouter(prefix="/api/v1", tags=["Membership applications"])
 PAGE_SIZE = 20
@@ -35,7 +36,7 @@ class ApplicationPage(BaseModel):
 
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    decision: Literal["interview_required", "accepted"]
+    decision: Literal["interview_required", "accepted", "rejected"]
 
 
 def _view(application: Application, club_name: str, applicant_name: str):
@@ -118,9 +119,37 @@ def review_application(club_id: UUID, application_id: UUID, data: Decision, iden
     application.status = data.decision
     if data.decision == "accepted":
         application.accepted_at = utcnow()
-    else:
+    elif data.decision == "interview_required":
         application.interview_required_at = utcnow()
     student = db.get(User, application.student_id)
     result = _view(application, club.name, student.full_name)
+    kind, message = {
+        "accepted": (
+            "membership_accepted",
+            f"Your membership application to {club.name} was accepted.",
+        ),
+        "rejected": (
+            "membership_rejected",
+            f"Your membership application to {club.name} was declined.",
+        ),
+        "interview_required": (
+            "interview_required",
+            f"{club.name} requires an interview for your membership application.",
+        ),
+    }[data.decision]
+    add_notification(
+        db,
+        user_id=application.student_id,
+        transition_key=f"membership:{application.id}:{data.decision}",
+        kind=kind,
+        message=message,
+        entity_type="application",
+        entity_id=str(application.id),
+        target={
+            "application_id": str(application.id),
+            "club_id": str(club.id),
+            "club_name": club.name,
+        },
+    )
     db.commit()
     return result

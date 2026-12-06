@@ -103,6 +103,33 @@ def test_draft_submits_once_and_remains_unpublished(
     assert state(draft_test_engine, owned_draft["id"]).approval_status == "pending"
 
 
+def test_managed_event_status_filter_tracks_current_transition(
+    draft_client, scenario, owned_draft
+):
+    club_id = scenario["ids"]["club"]
+    headers = scenario["headers"]["owner"]
+    path = f"/api/v1/clubs/{club_id}/events"
+
+    drafts = draft_client.get(path, headers=headers, params={"status": "draft"})
+    assert drafts.status_code == 200, drafts.text
+    assert [event["id"] for event in drafts.json()["events"]] == [owned_draft["id"]]
+
+    submitted = submit(draft_client, club_id, owned_draft["id"], headers)
+    assert submitted.status_code == 200, submitted.text
+    pending = draft_client.get(path, headers=headers, params={"status": "pending"})
+    assert pending.status_code == 200, pending.text
+    assert [event["id"] for event in pending.json()["events"]] == [owned_draft["id"]]
+    assert pending.json()["total"] == 1
+
+    absent = draft_client.get(path, headers=headers, params={"status": "draft"})
+    assert absent.status_code == 200, absent.text
+    assert absent.json()["events"] == []
+    assert absent.json()["total"] == 0
+
+    invalid = draft_client.get(path, headers=headers, params={"status": "unknown"})
+    assert invalid.status_code == 422
+
+
 def test_cross_club_submission_is_indistinguishable_from_missing_event(
     draft_client, draft_test_engine, scenario, owned_draft
 ):
