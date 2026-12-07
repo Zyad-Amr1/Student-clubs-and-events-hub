@@ -218,8 +218,6 @@ CampusConnectApp _app(_MockTransport transport, _MemoryStore store) =>
     );
 
 Future<void> _login(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('open-auth')));
-  await tester.pumpAndSettle();
   await tester.enterText(
     find.byKey(const ValueKey('auth-email')),
     'student@example.edu',
@@ -233,16 +231,15 @@ Future<void> _login(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('welcome navigates to real sign-in, not placeholder', (
+  testWidgets('cold start displays real sign-in, not a saved-account screen', (
     tester,
   ) async {
     await tester.pumpWidget(_app(_MockTransport(), _MemoryStore()));
     await tester.pumpAndSettle();
-    expect(find.text('Your campus community starts here.'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
-    await tester.pumpAndSettle();
+    expect(find.text('Your campus community starts here.'), findsNothing);
     expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
     expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('Student User'), findsNothing);
   });
 
   testWidgets('register leads to login, clubs, details, profile and logout', (
@@ -253,8 +250,6 @@ void main() {
     await tester.pumpWidget(_app(backend, store));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('auth-toggle')));
     await tester.pumpAndSettle();
 
@@ -311,7 +306,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.token, isNull);
     expect(backend.paths, contains('/api/v1/auth/logout'));
-    expect(find.text('Your campus community starts here.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
   });
 
   testWidgets(
@@ -352,9 +347,7 @@ void main() {
       _app(_MockTransport(withLogo: true, twoClubs: true), _MemoryStore()),
     );
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull, reason: 'welcome layout');
-    await tester.ensureVisible(find.byKey(const ValueKey('open-auth')));
-    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'cold-start sign-in layout');
     await _login(tester);
     tester.testTextInput.hide();
     tester.binding.focusManager.primaryFocus?.unfocus();
@@ -608,8 +601,6 @@ void main() {
 
   testWidgets('client validation prevents blank registration', (tester) async {
     await tester.pumpWidget(_app(_MockTransport(), _MemoryStore()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('auth-toggle')));
     await tester.pumpAndSettle();

@@ -164,6 +164,173 @@ void main() {
     session.dispose();
   });
 
+  testWidgets('ended availability is explained and cannot be selected', (
+    tester,
+  ) async {
+    const path = '/api/v1/me/applications/ended-app/interview';
+    final transport = FakeApiTransport((call) {
+      switch ((call.method, call.uri.path)) {
+        case ('GET', '/api/v1/auth/me'):
+          return ok(profileJson);
+        case ('GET', path):
+          return ok({
+            'club_name': 'Robotics Club',
+            'application_status': 'interview_required',
+            'days': [
+              {
+                'id': 'ended-day',
+                'day': '2031-02-03',
+                'seats_available': 2,
+                'can_select': false,
+                'availability_message': "Today's interview availability has ended. Choose another day.",
+              },
+            ],
+            'booking': null,
+          });
+        default:
+          fail('Unexpected call ${call.uri}');
+      }
+    });
+    final session = await launch(
+      tester,
+      const StudentInterviewScreen.forApplication(
+        applicationId: 'ended-app',
+        clubName: 'Robotics Club',
+      ),
+      transport,
+    );
+    expect(find.textContaining('availability has ended'), findsOneWidget);
+    final choose = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Choose Interview Day'),
+    );
+    expect(choose.onPressed, isNull);
+    expect(transport.calls.where((call) => call.method == 'PUT'), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+  });
+
+  testWidgets('admin tabs separate applicants, drafts and published slots', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final date = DateTime.now().toUtc().add(const Duration(days: 4));
+    final dayDate =
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    const days = '/api/v1/club-admin/clubs/$clubId/interview-days';
+    const applications = '/api/v1/club-admin/clubs/$clubId/applications';
+    const schedule = '$days/day-1/schedule';
+    final transport = FakeApiTransport((call) {
+      switch ((call.method, call.uri.path)) {
+        case ('GET', '/api/v1/auth/me'):
+          return ok(profileJson);
+        case ('GET', days):
+          return ok({
+            'days': [
+              {
+                'id': 'day-1',
+                'day': dayDate,
+                'selected': 2,
+                'capacity': 3,
+                'duration_minutes': 10,
+                'break_minutes': 5,
+                'periods': [],
+                'cancelled': false,
+              },
+            ],
+          });
+        case ('GET', applications):
+          return ok({
+            'applications': [
+              {
+                'id': 'awaiting-app',
+                'club_id': clubId,
+                'club_name': 'Robotics Club',
+                'applicant_name': 'Awaiting Student',
+                'status': 'interview_required',
+                'submitted_at': '2030-01-01T10:00:00Z',
+              },
+              {
+                'id': 'published-app',
+                'club_id': clubId,
+                'club_name': 'Robotics Club',
+                'applicant_name': 'Published Student',
+                'status': 'interview_required',
+                'submitted_at': '2030-01-02T10:00:00Z',
+                'interview_booking': {
+                  'day_id': 'day-1',
+                  'day': dayDate,
+                  'status': 'confirmed',
+                  'starts_at': '${dayDate}T10:15:00Z',
+                  'ends_at': '${dayDate}T10:25:00Z',
+                },
+              },
+            ],
+            'has_more': false,
+          });
+        case ('GET', schedule):
+          return ok({
+            'cancelled': false,
+            'periods': [],
+            'cancellations': [],
+            'applicants_requiring_interview': [],
+            'applicants_without_day': [],
+            'slots': [
+              {
+                'selection_id': 'draft-slot',
+                'applicant_name': 'Draft Student',
+                'status': 'proposed',
+                'starts_at': '${dayDate}T10:00:00Z',
+                'ends_at': '${dayDate}T10:10:00Z',
+              },
+              {
+                'selection_id': 'published-slot',
+                'applicant_name': 'Published Student',
+                'status': 'confirmed',
+                'starts_at': '${dayDate}T10:15:00Z',
+                'ends_at': '${dayDate}T10:25:00Z',
+              },
+            ],
+          });
+        default:
+          fail('Unexpected call ${call.uri}');
+      }
+    });
+    final session = await launch(
+      tester,
+      const AdminInterviewDaysScreen(
+        ManagedClub(id: clubId, name: 'Robotics Club'),
+      ),
+      transport,
+    );
+    expect(find.text('Awaiting Student'), findsOneWidget);
+    expect(find.text('Published Student'), findsOneWidget);
+    await tester.tap(find.text('Awaiting day · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Awaiting Student'), findsOneWidget);
+    expect(find.text('Published Student'), findsNothing);
+
+    await tester.tap(find.text('Schedule'));
+    await tester.pumpAndSettle();
+    expect(find.text('Draft Student'), findsOneWidget);
+    expect(find.text('Published Student'), findsOneWidget);
+    expect(find.textContaining('Break · 5 min'), findsOneWidget);
+    await tester.tap(find.text('Drafts · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Draft Student'), findsOneWidget);
+    expect(find.text('Published Student'), findsNothing);
+    expect(find.textContaining('Publish schedule · 1'), findsOneWidget);
+
+    await tester.tap(find.text('Published · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Published Student'), findsOneWidget);
+    expect(find.text('Draft Student'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    session.dispose();
+  });
+
   testWidgets(
     'admin previews cancellation, supplies a reason and records finished attendance',
     (tester) async {
@@ -189,6 +356,8 @@ void main() {
                 },
               ],
             });
+          case ('GET', '/api/v1/club-admin/clubs/$clubId/applications'):
+            return ok({'applications': [], 'has_more': false});
           case ('GET', '$day/schedule'):
             return ok({
               'periods': [],
@@ -244,23 +413,30 @@ void main() {
         ),
         transport,
       );
-      final openSchedule = find.text('Generate and review schedule');
-      await tester.ensureVisible(openSchedule);
+      await tester.tap(find.text('Schedule'));
       await tester.pumpAndSettle();
-      await tester.tap(openSchedule);
-      await tester.pumpAndSettle();
-      expect(find.text('Interview schedule'), findsOneWidget);
+      expect(find.text('Interview management'), findsOneWidget);
       expect(
         transport.calls.map((call) => call.uri.path),
         contains('$day/schedule'),
       );
-      final cancelAppointments = find.text('Cancel Appointment');
       await tester.scrollUntilVisible(
-        cancelAppointments,
-        220,
+        find.text('First Student'),
+        180,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(cancelAppointments.first);
+      final firstApplicantActions = find.descendant(
+        of: find.ancestor(
+          of: find.text('First Student'),
+          matching: find.byType(ListTile),
+        ),
+        matching: find.byTooltip('Appointment actions'),
+      );
+      await tester.ensureVisible(firstApplicantActions);
+      await tester.pumpAndSettle();
+      await tester.tap(firstApplicantActions);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel appointment'));
       await tester.pumpAndSettle();
       expect(find.text('1 affected students'), findsOneWidget);
       await tester.tap(find.text('Confirm cancellation'));
@@ -274,16 +450,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Cancelled'), findsWidgets);
 
-      final record = find.text('Record Attended');
       await tester.scrollUntilVisible(
-        record,
-        220,
+        find.text('Finished Student'),
+        180,
         scrollable: find.byType(Scrollable).first,
       );
+      final finishedApplicantActions = find.descendant(
+        of: find.ancestor(
+          of: find.text('Finished Student'),
+          matching: find.byType(ListTile),
+        ),
+        matching: find.byTooltip('Appointment actions'),
+      );
+      await tester.ensureVisible(finishedApplicantActions);
       await tester.pumpAndSettle();
-      await tester.tap(record);
+      await tester.tap(finishedApplicantActions);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Record Attended'));
+      await tester.tap(find.text('Record attended'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Attended'), findsWidgets);
       await tester.pumpWidget(const SizedBox.shrink());

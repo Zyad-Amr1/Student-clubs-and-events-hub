@@ -81,6 +81,14 @@ def test_expiry_new_day_notices_and_attendance(
         "notifications"
     ] == []
     assert choose(client, path, student, day).json()["status"] == "unscheduled"
+    admin_applications = client.get(
+        f"{admin}/applications", headers=owner,
+    ).json()["applications"]
+    student_row = next(
+        row for row in admin_applications if row["id"] == path.split("/")[-2]
+    )
+    assert student_row["interview_booking"]["status"] == "unscheduled"
+    assert student_row["interview_booking"]["day_id"] == day
     notice_url = "/api/v1/me/interview-notices"
     assert [row["kind"] for row in client.get(notice_url, headers=student).json()["notices"]] == ["day_posted"]
     assert client.get(notice_url, headers=owner).json()["notices"] == []

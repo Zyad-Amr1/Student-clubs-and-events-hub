@@ -149,6 +149,9 @@ class StudentSession extends ChangeNotifier {
   List<ManagedClub> _managedClubs = const [];
   Map<String, _RememberedAccount> _accounts = const {};
   String? _persistedAccountId;
+  String? _pendingLegacyToken;
+  String? _pendingLegacyPortal;
+  bool _vaultBackendMatches = true;
   bool _usingAccountVault = false;
   Future<void> _pendingChange = Future<void>.value();
 
@@ -210,6 +213,8 @@ class StudentSession extends ChangeNotifier {
       jsonEncode({
         'backend': api.baseUri.toString(),
         'active': active,
+        if (_pendingLegacyToken != null) 'legacy_token': _pendingLegacyToken,
+        if (_pendingLegacyPortal != null) 'legacy_portal': _pendingLegacyPortal,
         'accounts': accounts.values.map((account) => account.toJson()).toList(),
       }),
     );
@@ -234,6 +239,57 @@ class StudentSession extends ChangeNotifier {
   // A 403 denies an operation or portal; it does not invalidate the token.
   // Only 401 means the server no longer accepts this session.
   bool _authorizationLost(ApiFailure error) => error.statusCode == 401;
+
+  /// Reads encrypted account metadata for use after password authentication.
+  /// It deliberately does not validate tokens or activate an account during a
+  /// cold application launch.
+  Future<void> prepareColdStart() => _serialize(() async {
+    _ready = false;
+    _restoreError = null;
+    _resetIdentity();
+    _accounts = const {};
+    _persistedAccountId = null;
+    _pendingLegacyToken = null;
+    _pendingLegacyPortal = null;
+    _vaultBackendMatches = true;
+    _usingAccountVault = false;
+    notifyListeners();
+    try {
+      if (store case final SavedAccountStore accountsStore) {
+        final data = await accountsStore.readAccounts();
+        _usingAccountVault = true;
+        if (data != null) {
+          final vault = jsonDecode(data) as JsonObject;
+          _vaultBackendMatches = vault['backend'] == api.baseUri.toString();
+          if (_vaultBackendMatches) {
+            _accounts = {
+              for (final record in vault['accounts'] as List<dynamic>)
+                (record as JsonObject)['id'] as String:
+                    _RememberedAccount.fromJson(record),
+            };
+            _persistedAccountId = vault['active'] as String?;
+            _pendingLegacyToken = vault['legacy_token'] as String?;
+            _pendingLegacyPortal = vault['legacy_portal'] as String?;
+          }
+        } else {
+          _pendingLegacyToken = await store.read();
+          _pendingLegacyPortal = store is PortalPreferenceStore
+              ? await (store as PortalPreferenceStore).readPortal()
+              : null;
+        }
+      } else {
+        _pendingLegacyToken = await store.read();
+        _pendingLegacyPortal = store is PortalPreferenceStore
+            ? await (store as PortalPreferenceStore).readPortal()
+            : null;
+      }
+    } catch (_) {
+      _restoreError = 'Unable to access secure session storage.';
+    } finally {
+      _ready = true;
+      notifyListeners();
+    }
+  });
 
   Future<void> _restoreToken(
     String token,
@@ -406,6 +462,14 @@ class StudentSession extends ChangeNotifier {
     PortalRole? preferred,
     bool rememberAccount,
   ) async {
+    if (supportsSavedAccounts && rememberAccount && !_vaultBackendMatches) {
+      throw const ApiFailure(
+        'Saved accounts belong to another CampusConnect server. Uncheck '
+        'Remember for in-app account switching to continue without changing '
+        'those saved accounts.',
+        statusCode: 409,
+      );
+    }
     final previousToken = _token;
     String? token;
     try {
@@ -413,14 +477,15 @@ class StudentSession extends ChangeNotifier {
       final user = await api.profile(token);
       final destination =
           preferred ??
-          (rememberAccount ? _accounts[user.id]?.portal : null) ??
+          _accounts[user.id]?.portal ??
+          portalFromStorage(_pendingLegacyPortal) ??
           (user.accountType == 'student_affairs'
               ? PortalRole.studentAffairs
               : PortalRole.student);
       final clubs = await _verifyPortal(token, user, destination);
       final olderSavedToken = _accounts[user.id]?.token;
       if (supportsSavedAccounts) {
-        final accounts = {..._accounts}..remove(user.id);
+        final accounts = {..._accounts};
         if (rememberAccount) {
           accounts[user.id] = _RememberedAccount(
             id: user.id,
@@ -431,7 +496,12 @@ class StudentSession extends ChangeNotifier {
             token: token,
           );
         }
-        await _writeAccounts(accounts, rememberAccount ? user.id : null);
+        if (_vaultBackendMatches) {
+          await _writeAccounts(
+            accounts,
+            rememberAccount ? user.id : _persistedAccountId,
+          );
+        }
       } else {
         await store.write(token);
         if (store is PortalPreferenceStore) {
@@ -439,6 +509,7 @@ class StudentSession extends ChangeNotifier {
         }
       }
       _activate(token, user, destination, clubs);
+      _ready = true;
       for (final replaced in {previousToken, olderSavedToken}) {
         if (replaced != null &&
             replaced != token &&

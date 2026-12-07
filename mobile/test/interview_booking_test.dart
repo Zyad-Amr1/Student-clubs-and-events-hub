@@ -38,6 +38,8 @@ void main() {
           return ok({
             'days': [existing],
           });
+        case ('GET', '/api/v1/club-admin/clubs/$clubId/applications'):
+          return ok({'applications': [], 'has_more': false});
         case ('PUT', '$path/by-date/$day'):
           expect(jsonDecode(request.body!), {
             'capacity': 8,
@@ -69,6 +71,8 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Interview day actions'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit availability'));
     await tester.pumpAndSettle();

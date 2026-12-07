@@ -1,7 +1,6 @@
 import 'package:campusconnect/app/routes.dart';
 import 'package:campusconnect/app/student_home.dart';
 import 'package:campusconnect/app/theme.dart';
-import 'package:campusconnect/app/welcome_screen.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/session.dart';
 import 'package:campusconnect/core/portal_role.dart';
@@ -51,7 +50,7 @@ class _CampusConnectAppState extends State<CampusConnectApp> {
       store: widget.tokenStore ?? const AndroidKeystoreTokenStore(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _session.restore();
+      if (mounted) _session.prepareColdStart();
     });
   }
 
@@ -83,12 +82,25 @@ class _CampusConnectAppState extends State<CampusConnectApp> {
       AppRoutes.authentication: (context) => const AuthScreen(),
       AppRoutes.registration: (context) =>
           const AuthScreen(initialRegistration: true),
-      AppRoutes.savedAccounts: (context) => const SavedAccountsScreen(),
-      AppRoutes.clubs: (context) => const ClubsScreen(),
-      AppRoutes.profile: (context) => const ProfileScreen(),
+      AppRoutes.savedAccounts: (context) =>
+          _protectedRoute(context, const SavedAccountsScreen()),
+      AppRoutes.clubs: (context) =>
+          _protectedRoute(context, const ClubsScreen()),
+      AppRoutes.profile: (context) =>
+          _protectedRoute(context, const ProfileScreen()),
     },
+    onUnknownRoute: (settings) => MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => const _HomeGate(),
+    ),
   );
 }
+
+Widget _protectedRoute(BuildContext context, Widget screen) =>
+    StudentSessionScope.of(context).ready &&
+        StudentSessionScope.of(context).signedIn
+    ? screen
+    : const AuthScreen();
 
 class _HomeGate extends StatelessWidget {
   const _HomeGate();
@@ -96,36 +108,7 @@ class _HomeGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = StudentSessionScope.of(context);
-    if (!session.ready) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (!session.signedIn &&
-        session.supportsSavedAccounts &&
-        session.savedAccounts.isNotEmpty) {
-      return const SavedAccountsScreen(startupChooser: true);
-    }
-    if (session.restoreError != null && !session.signedIn) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('CampusConnect')),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(session.restoreError!, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: session.restore,
-                  child: const Text('Retry session'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    if (!session.signedIn) return const WelcomeScreen();
+    if (!session.signedIn) return const AuthScreen();
     return KeyedSubtree(
       key: ValueKey(session.profile!.id),
       child: switch (session.portal) {

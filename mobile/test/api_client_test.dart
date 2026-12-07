@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/session.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class RecordedCall {
@@ -29,6 +30,45 @@ class FakeApiTransport implements ApiTransport {
     calls.add(call);
     return onSend(call);
   }
+}
+
+class TestPasswordTransport implements ApiTransport {
+  const TestPasswordTransport(this.delegate);
+
+  final ApiTransport delegate;
+
+  @override
+  Future<ApiReply> send(
+    String method,
+    Uri uri, {
+    required Map<String, String> headers,
+    String? body,
+  }) {
+    if (method == 'POST' && uri.path == '/api/v1/auth/login') {
+      return Future.value(
+        const ApiReply(
+          200,
+          '{"access_token":"student-test-token","token_type":"bearer","expires_in":3600}',
+        ),
+      );
+    }
+    return delegate.send(method, uri, headers: headers, body: body);
+  }
+}
+
+CampusApi campusConnectTestApi(ApiTransport transport) =>
+    CampusApi(transport: TestPasswordTransport(transport));
+
+Future<void> signInCampusConnect(
+  WidgetTester tester, {
+  String email = 'student@example.edu',
+  String password = 'test-password',
+}) async {
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const ValueKey('auth-email')), email);
+  await tester.enterText(find.byKey(const ValueKey('auth-password')), password);
+  await tester.tap(find.byKey(const ValueKey('auth-submit')));
+  await tester.pumpAndSettle();
 }
 
 class MemoryTokenStore implements TokenStore {

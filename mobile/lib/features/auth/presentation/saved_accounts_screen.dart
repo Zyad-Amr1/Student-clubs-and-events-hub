@@ -14,7 +14,9 @@ class SavedAccountsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final session = StudentSessionScope.of(context);
-    if (!session.supportsSavedAccounts) return const SizedBox.shrink();
+    if (!session.signedIn || !session.supportsSavedAccounts) {
+      return const SizedBox.shrink();
+    }
     return OutlinedButton.icon(
       onPressed: session.busy
           ? null
@@ -26,14 +28,9 @@ class SavedAccountsButton extends StatelessWidget {
 }
 
 class SavedAccountsScreen extends StatefulWidget {
-  const SavedAccountsScreen({
-    this.switchOnly = false,
-    this.startupChooser = false,
-    super.key,
-  });
+  const SavedAccountsScreen({this.switchOnly = false, super.key});
 
   final bool switchOnly;
-  final bool startupChooser;
 
   @override
   State<SavedAccountsScreen> createState() => _SavedAccountsScreenState();
@@ -115,13 +112,7 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.startupChooser
-              ? 'Choose an account'
-              : widget.switchOnly
-              ? 'Switch account'
-              : session.signedIn
-              ? 'Switch or manage accounts'
-              : 'Saved accounts',
+          widget.switchOnly ? 'Switch account' : 'Switch or manage accounts',
         ),
       ),
       body: SafeArea(
@@ -132,45 +123,6 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
             child: ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                if (widget.startupChooser) ...[
-                  CampusGradientBanner(
-                    height: 132,
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Welcome back',
-                          key: const ValueKey('startup-chooser-header'),
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Choose a saved account to continue.',
-                          style: TextStyle(color: Colors.white, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (session.restoreError != null) ...[
-                  CampusFeedback(
-                    session.restoreError!,
-                    icon: Icons.error_outline,
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: session.busy ? null : session.restore,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Retry session'),
-                  ),
-                  const SizedBox(height: 12),
-                ],
                 if (accounts.isEmpty)
                   const CampusFeedback(
                     'Choose “Remember this account” when signing in to save it here.',
@@ -262,11 +214,7 @@ class _SavedAccountsScreenState extends State<SavedAccountsScreen> {
                             Navigator.of(context)
                                 .pushNamed(AppRoutes.authentication),
                   icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: Text(
-                    widget.startupChooser
-                        ? 'Use another account'
-                        : 'Add another account',
-                  ),
+                  label: const Text('Add another account'),
                 ),
               ],
             ),

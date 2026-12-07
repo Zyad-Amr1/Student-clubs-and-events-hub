@@ -41,11 +41,11 @@ void main() {
 
     await tester.pumpWidget(
       CampusConnectApp(
-        api: CampusApi(transport: transport),
+        api: campusConnectTestApi(transport),
         tokenStore: MemoryTokenStore()..token = 'student-test-token',
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -900));
@@ -96,11 +96,11 @@ void main() {
 
     await tester.pumpWidget(
       CampusConnectApp(
-        api: CampusApi(transport: transport),
+        api: campusConnectTestApi(transport),
         tokenStore: MemoryTokenStore()..token = 'student-test-token',
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     expect(find.text('Manage My Club'), findsNothing);
@@ -157,11 +157,11 @@ void main() {
     });
     await tester.pumpWidget(
       CampusConnectApp(
-        api: CampusApi(transport: transport),
+        api: campusConnectTestApi(transport),
         tokenStore: MemoryTokenStore()..token = 'student-test-token',
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Clubs'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('clubs-request-new-club')), findsNothing);

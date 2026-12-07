@@ -6,6 +6,8 @@ import 'package:campusconnect/core/session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'api_client_test.dart' show signInCampusConnect;
+
 const clubId = '22222222-2222-4222-8222-222222222222';
 const eventId = '33333333-3333-4333-8333-333333333333';
 
@@ -78,6 +80,12 @@ class WorkflowTransport implements ApiTransport {
     calls.add(uri.path);
     bodies.add(body);
     uris.add(uri);
+    if (method == 'POST' && uri.path == '/api/v1/auth/login') {
+      return const ApiReply(
+        200,
+        '{"access_token":"test-only-token","token_type":"bearer","expires_in":3600}',
+      );
+    }
     if (uri.path == '/api/v1/auth/me') {
       return ApiReply(
         200,
@@ -331,7 +339,7 @@ void main() {
         tokenStore: WorkflowStore(portal: 'clubAdmin'),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     expect(find.text('Robotics Club'), findsOneWidget);
     final manage = find.text('Manage Events');
     await scrollTo(tester, manage);
@@ -378,7 +386,7 @@ void main() {
         tokenStore: WorkflowStore(portal: 'clubAdmin'),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Manage Events'));
     await tester.pumpAndSettle();
     expect(find.text('AI Workshop'), findsOneWidget);
@@ -408,7 +416,7 @@ void main() {
         tokenStore: WorkflowStore(portal: 'clubAdmin'),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Manage Events'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Approved'));
@@ -429,7 +437,7 @@ void main() {
         tokenStore: WorkflowStore(portal: 'clubAdmin'),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Manage Events'));
     await tester.pumpAndSettle();
 
@@ -491,7 +499,7 @@ void main() {
         tokenStore: WorkflowStore(),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester, email: 'affairs@example.edu');
     await tester.tap(find.byKey(const ValueKey('open-pending-review')));
     await tester.pumpAndSettle();
     expect(
@@ -520,7 +528,7 @@ void main() {
         tokenStore: WorkflowStore(),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester, email: 'affairs@example.edu');
     await tester.tap(find.byKey(const ValueKey('open-pending-review')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('approve-$eventId')));
@@ -544,7 +552,7 @@ void main() {
         tokenStore: WorkflowStore(portal: 'clubAdmin'),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.text('Manage Events'));
     await tester.pumpAndSettle();
     final createEvent = find.text('Create Event');
@@ -626,7 +634,7 @@ void main() {
         tokenStore: WorkflowStore(),
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester, email: 'affairs@example.edu');
     await tester.tap(find.byKey(const ValueKey('open-pending-review')));
     await tester.pumpAndSettle();
     final pending = find.byKey(const ValueKey('pending-event-$eventId'));

@@ -145,7 +145,10 @@ void main() {
     await tester.ensureVisible(manage);
     await tester.tap(manage);
     await tester.pumpAndSettle();
-    expect(find.text('Create Interview Day'), findsOneWidget);
+    expect(find.text('Interview management'), findsOneWidget);
+    await tester.tap(find.byTooltip('Interview day actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create day'), findsOneWidget);
   });
 
   testWidgets(

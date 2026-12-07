@@ -7,6 +7,7 @@ import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/portal_role.dart';
 import 'package:campusconnect/core/session.dart';
 import 'package:campusconnect/features/auth/presentation/auth_screen.dart';
+import 'package:campusconnect/features/auth/presentation/profile_screen.dart';
 import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,18 +16,30 @@ class VaultStore implements TokenStore, SavedAccountStore {
   String? legacyToken;
   String? accountVault;
   bool failWrites = false;
+  bool failReads = false;
+  int accountWrites = 0;
+  int clearCount = 0;
 
   @override
   Future<String?> read() async => legacyToken;
   @override
   Future<void> write(String token) async => legacyToken = token;
   @override
-  Future<void> clear() async => legacyToken = null;
+  Future<void> clear() async {
+    clearCount++;
+    legacyToken = null;
+  }
+
   @override
-  Future<String?> readAccounts() async => accountVault;
+  Future<String?> readAccounts() async {
+    if (failReads) throw StateError('Storage unavailable');
+    return accountVault;
+  }
+
   @override
   Future<void> writeAccounts(String data) async {
     if (failWrites) throw StateError('Storage unavailable');
+    accountWrites++;
     accountVault = data;
     legacyToken = null;
   }
@@ -118,6 +131,86 @@ void main() {
       expect(other.signedIn, isFalse);
       expect(other.savedAccounts, isEmpty);
       expect(otherApi.checked, isEmpty);
+    },
+  );
+
+  test(
+    'unchecking Remember this account preserves an already saved account',
+    () async {
+      await session.signIn(student, password, rememberAccount: true);
+      final savedVault = store.accountVault;
+      final savedToken = session.savedAccounts.single.hasSession;
+
+      await session.signIn(student, password, rememberAccount: false);
+
+      expect(session.signedIn, isTrue);
+      expect(session.savedAccounts, hasLength(1));
+      expect(session.savedAccounts.single.email, student);
+      expect(session.savedAccounts.single.hasSession, savedToken);
+      expect(store.accountVault, isNotNull);
+      expect(store.accountVault, isNot(contains(password)));
+      expect(savedVault, isNotNull);
+      expect(api.revoked, isEmpty);
+    },
+  );
+
+  test(
+    'cold authentication carries a legacy token into the encrypted vault',
+    () async {
+      store.legacyToken = 'legacy-valid-session';
+      await session.prepareColdStart();
+      expect(session.signedIn, isFalse);
+      expect(api.checked, isEmpty);
+      expect(store.legacyToken, 'legacy-valid-session');
+
+      await session.signIn(student, password, rememberAccount: false);
+
+      final vault = jsonDecode(store.accountVault!) as Map<String, dynamic>;
+      expect(vault['legacy_token'], 'legacy-valid-session');
+      expect(store.legacyToken, isNull);
+      expect(vault.toString(), isNot(contains(password)));
+      expect(session.savedAccounts, isEmpty);
+    },
+  );
+
+  test(
+    'a server change cannot overwrite another server account vault',
+    () async {
+      store.accountVault = jsonEncode({
+        'backend': api.baseUri.toString(),
+        'active': 'student-1',
+        'accounts': [
+          {
+            'id': 'student-1',
+            'email': student,
+            'name': 'Zyad Demo',
+            'portal': 'student',
+            'token': 'saved-server-token',
+          },
+        ],
+      });
+      final originalVault = store.accountVault;
+      final otherApi = AccountApi(endpoint: 'http://10.0.2.2:9000');
+      final otherSession = StudentSession(api: otherApi, store: store);
+      addTearDown(otherSession.dispose);
+      await otherSession.prepareColdStart();
+
+      await expectLater(
+        otherSession.signIn(student, password),
+        throwsA(
+          isA<ApiFailure>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            409,
+          ),
+        ),
+      );
+      expect(store.accountVault, originalVault);
+      expect(otherApi.sessions, isEmpty);
+
+      await otherSession.signIn(student, password, rememberAccount: false);
+      expect(otherSession.signedIn, isTrue);
+      expect(store.accountVault, originalVault);
     },
   );
 
@@ -347,19 +440,27 @@ void main() {
     },
   );
 
-  testWidgets('startup opens saved-account chooser when no session is active', (
+  testWidgets('cold startup requires password and hides saved identities', (
     tester,
   ) async {
+    const savedToken = 'saved-session-student';
+    api.sessions[savedToken] = StudentProfile(
+      id: 'student-1',
+      email: student,
+      fullName: 'Zyad Demo',
+      universityId: 'test-id',
+      accountType: 'student',
+    );
     store.accountVault = jsonEncode({
       'backend': api.baseUri.toString(),
-      'active': null,
+      'active': 'student-1',
       'accounts': [
         {
           'id': 'student-1',
           'email': student,
           'name': 'Zyad Demo',
           'portal': 'student',
-          'token': null,
+          'token': savedToken,
         },
         {
           'id': 'affairs-1',
@@ -371,32 +472,98 @@ void main() {
       ],
     });
 
+    final originalVault = store.accountVault;
     await tester.pumpWidget(CampusConnectApp(api: api, tokenStore: store));
     await tester.pumpAndSettle();
 
-    expect(find.text('Choose an account'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('startup-chooser-header')),
-      findsOneWidget,
-    );
-    expect(find.text('Zyad Demo'), findsOneWidget);
-    expect(find.textContaining(student), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('saved-account-role-student-1')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('saved-account-role-affairs-1')),
-      findsOneWidget,
-    );
-    expect(find.text('Use another account'), findsOneWidget);
+    expect(find.byType(AuthScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
+    expect(find.text('Choose an account'), findsNothing);
+    expect(find.text('Zyad Demo'), findsNothing);
+    expect(find.textContaining(student), findsNothing);
+    expect(find.text('Student Affairs'), findsNothing);
+    expect(find.byType(SavedAccountsScreen), findsNothing);
+    expect(api.checked, isEmpty);
+    expect(store.accountVault, originalVault);
+    expect(store.accountWrites, 0);
+    expect(store.legacyToken, isNull);
+  });
 
-    await tester.tap(find.byKey(const ValueKey('saved-account-student-1')));
-    await tester.pumpAndSettle();
-    final emailField = find.descendant(
-      of: find.byKey(const ValueKey('auth-email')),
-      matching: find.byType(EditableText),
+  testWidgets(
+    'deep links cannot open account or profile screens before sign-in',
+    (tester) async {
+      store.accountVault = jsonEncode({
+        'backend': api.baseUri.toString(),
+        'active': null,
+        'accounts': [
+          {
+            'id': 'student-1',
+            'email': student,
+            'name': 'Zyad Demo',
+            'portal': 'student',
+            'token': null,
+          },
+        ],
+      });
+
+      await tester.pumpWidget(CampusConnectApp(api: api, tokenStore: store));
+      await tester.pumpAndSettle();
+      expect(find.byType(AuthScreen), findsOneWidget);
+
+      final navigator = Navigator.of(
+        tester.element(find.byType(AuthScreen).first),
+      );
+      unawaited(navigator.pushNamed(AppRoutes.savedAccounts));
+      await tester.pumpAndSettle();
+      expect(find.byType(SavedAccountsScreen), findsNothing);
+      expect(find.text('Zyad Demo'), findsNothing);
+
+      unawaited(navigator.pushNamed(AppRoutes.profile));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileScreen), findsNothing);
+      expect(find.text('Zyad Demo'), findsNothing);
+    },
+  );
+
+  testWidgets('secure storage errors pause sign-in without changing accounts', (
+    tester,
+  ) async {
+    store.accountVault = jsonEncode({
+      'backend': api.baseUri.toString(),
+      'active': null,
+      'accounts': [
+        {
+          'id': 'student-1',
+          'email': student,
+          'name': 'Zyad Demo',
+          'portal': 'student',
+          'token': 'saved-secret-token',
+        },
+      ],
+    });
+    final originalVault = store.accountVault;
+    store.failReads = true;
+
+    await tester.pumpWidget(CampusConnectApp(api: api, tokenStore: store));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.byType(AuthScreen), findsOneWidget);
+    expect(
+      StudentSessionScope.of(tester.element(find.byType(AuthScreen))).ready,
+      isTrue,
     );
-    expect(tester.widget<EditableText>(emailField).controller.text, student);
+    expect(find.textContaining('Sign-in is paused'), findsOneWidget);
+    expect(find.text('Zyad Demo'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('auth-submit')))
+          .onPressed,
+      isNull,
+    );
+    expect(store.accountVault, originalVault);
+    expect(store.accountWrites, 0);
+    expect(store.clearCount, 0);
+    expect(api.checked, isEmpty);
   });
 }

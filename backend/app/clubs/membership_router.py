@@ -103,6 +103,18 @@ def my_applications(
     if club_id is not None:
         conditions.append(Application.club_id == club_id)
     result = _list(db, conditions, page)
+    _include_interview_bookings(db, result)
+    return result
+
+
+def _interview_display_start(day: InterviewDay) -> datetime:
+    from datetime import time, timedelta, timezone
+
+    minute = min((period["start_minute"] for period in day.periods), default=720)
+    return datetime.combine(day.day, time.min, timezone.utc) + timedelta(minutes=minute)
+
+
+def _include_interview_bookings(db: DB, result: ApplicationPage) -> None:
     now = utcnow()
     for item in result.applications:
         latest = db.execute(
@@ -137,14 +149,6 @@ def my_applications(
             "ends_at": selection.ends_at,
             "cancellation_reason": reason,
         }
-    return result
-
-
-def _interview_display_start(day: InterviewDay) -> datetime:
-    from datetime import time, timedelta, timezone
-
-    minute = min((period["start_minute"] for period in day.periods), default=720)
-    return datetime.combine(day.day, time.min, timezone.utc) + timedelta(minutes=minute)
 
 
 @router.get("/me/memberships", response_model=ApplicationPage)
@@ -155,7 +159,9 @@ def my_memberships(identity: Student, db: DB, page: Page = 1):
 @router.get("/club-admin/clubs/{club_id}/applications", response_model=ApplicationPage)
 def club_applications(club_id: UUID, identity: Student, db: DB, page: Page = 1):
     _managed_club(db, club_id, identity.user.id)
-    return _list(db, (Application.club_id == club_id,), page, oldest_first=True)
+    result = _list(db, (Application.club_id == club_id,), page, oldest_first=True)
+    _include_interview_bookings(db, result)
+    return result
 
 
 @router.post("/club-admin/clubs/{club_id}/applications/{application_id}/decision",

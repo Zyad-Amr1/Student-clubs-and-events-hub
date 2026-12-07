@@ -104,11 +104,11 @@ void main() {
 
       await tester.pumpWidget(
         CampusConnectApp(
-          api: CampusApi(transport: transport),
+          api: campusConnectTestApi(transport),
           tokenStore: MemoryTokenStore()..token = 'student-test-token',
         ),
       );
-      await tester.pumpAndSettle();
+      await signInCampusConnect(tester);
       await tester.tap(find.byKey(const ValueKey('club-$clubId')));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
@@ -267,11 +267,11 @@ void main() {
 
     await tester.pumpWidget(
       CampusConnectApp(
-        api: CampusApi(transport: transport),
+        api: campusConnectTestApi(transport),
         tokenStore: MemoryTokenStore()..token = 'student-test-token',
       ),
     );
-    await tester.pumpAndSettle();
+    await signInCampusConnect(tester);
     await tester.tap(find.byKey(const ValueKey('open-calendar')));
     await tester.pumpAndSettle();
 
@@ -384,11 +384,11 @@ void main() {
       });
       await tester.pumpWidget(
         CampusConnectApp(
-          api: CampusApi(transport: transport),
+          api: campusConnectTestApi(transport),
           tokenStore: MemoryTokenStore()..token = 'student-test-token',
         ),
       );
-      await tester.pumpAndSettle();
+      await signInCampusConnect(tester);
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
 
@@ -479,11 +479,11 @@ void main() {
 
       await tester.pumpWidget(
         CampusConnectApp(
-          api: CampusApi(transport: transport),
+          api: campusConnectTestApi(transport),
           tokenStore: MemoryTokenStore()..token = 'student-test-token',
         ),
       );
-      await tester.pumpAndSettle();
+      await signInCampusConnect(tester);
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
 

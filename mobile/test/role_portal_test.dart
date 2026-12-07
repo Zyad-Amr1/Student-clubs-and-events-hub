@@ -286,7 +286,7 @@ void main() {
     },
   );
 
-  testWidgets('Welcome offers shared sign-in and student registration', (
+  testWidgets('Cold start opens shared sign-in and student registration', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -296,17 +296,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('open-club-admin-auth')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('open-student-affairs-auth')),
-      findsNothing,
-    );
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('open-registration')));
+    await tester.tap(find.byKey(const ValueKey('auth-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('register-name')), findsOneWidget);
   });
@@ -319,8 +311,6 @@ void main() {
       await tester.pumpWidget(
         CampusConnectApp(api: portalApi(backend), tokenStore: store),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('open-auth')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('auth-email')),
@@ -348,7 +338,7 @@ void main() {
       await tester.tap(logout);
       await tester.pumpAndSettle();
       expect(store.token, isNull);
-      expect(find.text('Your campus community starts here.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
     },
   );
 
@@ -362,8 +352,6 @@ void main() {
         tokenStore: PortalMemoryStore(),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('auth-email')),
@@ -392,8 +380,6 @@ void main() {
         tokenStore: PortalMemoryStore(),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('auth-email')),
