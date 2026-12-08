@@ -1,7 +1,20 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,11 +26,17 @@ class InterviewDay(Base):
     __table_args__ = (
         UniqueConstraint("club_id", "day", name="uq_interview_days_club_day"),
         CheckConstraint("capacity > 0", name="ck_interview_days_capacity"),
-        CheckConstraint("duration_minutes BETWEEN 1 AND 1440", name="ck_interview_days_duration"),
-        CheckConstraint("break_minutes BETWEEN 0 AND 120", name="ck_interview_days_break_minutes"),
+        CheckConstraint(
+            "duration_minutes BETWEEN 1 AND 1440", name="ck_interview_days_duration"
+        ),
+        CheckConstraint(
+            "break_minutes BETWEEN 0 AND 120", name="ck_interview_days_break_minutes"
+        ),
     )
 
-    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("gen_random_uuid()"))
+    id: Mapped[UUID] = mapped_column(
+        Uuid, primary_key=True, server_default=text("gen_random_uuid()")
+    )
     club_id: Mapped[UUID] = mapped_column(ForeignKey("clubs.id", ondelete="CASCADE"))
     day: Mapped[date] = mapped_column(Date)
     capacity: Mapped[int] = mapped_column(Integer)
@@ -30,19 +49,36 @@ class InterviewDay(Base):
 class InterviewCancellation(Base):
     __tablename__ = "interview_cancellations"
 
-    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("gen_random_uuid()"))
-    day_id: Mapped[UUID] = mapped_column(ForeignKey("interview_days.id", ondelete="CASCADE"))
+    id: Mapped[UUID] = mapped_column(
+        Uuid, primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    day_id: Mapped[UUID] = mapped_column(
+        ForeignKey("interview_days.id", ondelete="CASCADE")
+    )
     actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
     target: Mapped[dict] = mapped_column(JSONB)
     reason: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class InterviewSelection(Base):
     __tablename__ = "interview_selections"
     __table_args__ = (
-        Index("uq_interview_selections_active_application", "application_id", unique=True,
-              postgresql_where=text("released_at IS NULL")),
+        Index(
+            "uq_interview_selections_active_application",
+            "application_id",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+        ),
+        Index(
+            "uq_interview_selections_active_day_start",
+            "day_id",
+            "starts_at",
+            unique=True,
+            postgresql_where=text("released_at IS NULL AND starts_at IS NOT NULL"),
+        ),
         Index("ix_interview_selections_day", "day_id"),
         CheckConstraint(
             "(starts_at IS NULL AND ends_at IS NULL AND published_at IS NULL) OR "
@@ -68,10 +104,18 @@ class InterviewSelection(Base):
         ),
     )
 
-    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("gen_random_uuid()"))
-    application_id: Mapped[UUID] = mapped_column(ForeignKey("membership_applications.id", ondelete="CASCADE"))
-    day_id: Mapped[UUID] = mapped_column(ForeignKey("interview_days.id", ondelete="CASCADE"))
-    selected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("clock_timestamp()"))
+    id: Mapped[UUID] = mapped_column(
+        Uuid, primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("membership_applications.id", ondelete="CASCADE")
+    )
+    day_id: Mapped[UUID] = mapped_column(
+        ForeignKey("interview_days.id", ondelete="CASCADE")
+    )
+    selected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("clock_timestamp()")
+    )
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -82,18 +126,28 @@ class InterviewSelection(Base):
     expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attendance: Mapped[str | None] = mapped_column(String(12))
     attendance_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    attendance_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    attendance_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
+    )
 
 
 class InterviewNotice(Base):
     __tablename__ = "interview_notices"
     __table_args__ = (
-        UniqueConstraint("application_id", "event_key", name="uq_interview_notices_event"),
+        UniqueConstraint(
+            "application_id", "event_key", name="uq_interview_notices_event"
+        ),
     )
 
-    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, server_default=text("gen_random_uuid()"))
-    application_id: Mapped[UUID] = mapped_column(ForeignKey("membership_applications.id", ondelete="CASCADE"))
+    id: Mapped[UUID] = mapped_column(
+        Uuid, primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("membership_applications.id", ondelete="CASCADE")
+    )
     event_key: Mapped[str] = mapped_column(String(80))
     kind: Mapped[str] = mapped_column(String(20))
     message: Mapped[str] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

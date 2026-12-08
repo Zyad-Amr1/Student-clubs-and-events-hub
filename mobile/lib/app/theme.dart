@@ -96,7 +96,10 @@ abstract final class CampusConnectTheme {
       selectedColor: CampusColors.lavenderActive,
       side: const BorderSide(color: CampusColors.line),
       shape: const StadiumBorder(),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+      labelStyle: const TextStyle(
+        color: CampusColors.ink,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: CampusColors.purple,

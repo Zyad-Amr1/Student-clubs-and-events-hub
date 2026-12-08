@@ -511,56 +511,57 @@ The original submission time and review milestones are retained. This foundation
 has one application per student and club. Reapplication, rejection and
 post-interview membership decisions require separate lifecycle rules.
 
-Interview days use **UTC** for both the calendar date and the configured
-availability windows. Admins manage these through
-`GET /api/v1/club-admin/clubs/{id}/interview-days` and
-`PUT …/interview-days/by-date/{YYYY-MM-DD}`. The update sends `capacity`,
-`duration_minutes`, and `periods` with `start_minute` and `end_minute` measured
-from midnight UTC. A day can be published before its availability is configured.
+Interview days use **UTC** for the calendar date and availability window. Club
+admins create and publish each day with
+`PUT /api/v1/club-admin/clubs/{id}/interview-days/by-date/{YYYY-MM-DD}`. The
+request includes `start_minute`, `end_minute`, `duration_minutes`, and
+`break_minutes`, measured from midnight UTC. Flutter converts the selected local
+date and times to that UTC representation; `end_minute` may extend beyond 1440
+when a local-day window crosses UTC midnight. Capacity and non-overlapping slots
+are calculated from those values. The admin form previews the capacity and
+slots before publishing availability. Saving publishes the day to eligible
+students immediately.
 
-An eligible applicant uses `GET/PUT/DELETE /api/v1/me/applications/{id}/interview`
-to see/select/change a day or withdraw their unpublished selection. PUT takes
-only `day_id`. The booking remains `unscheduled` and holds day capacity until
-publication, withdrawal, a day change, cancellation or UTC midnight at the
-end of the selected day. An expired selection exposes no appointment time.
-If the student changes or withdraws it later, the expiry boundary is stored
-with the original selection. No worker is needed to enforce expiry.
-The admin previews via `GET …/interview-days/{day_id}/schedule` and publishes
-all or a subset via POST to the same route, passing selection IDs and their
-previewed start and end timestamps. Publication rejects stale previews and
-checks existing appointments across both the club and the applicant.
-Published appointments retain their times when the schedule regenerates.
+Students use `GET /api/v1/me/applications/{id}/interview` to view future days
+and their available or booked slots. `PUT` takes `day_id` and the selected
+`starts_at`. The server rechecks and locks the slot, then records a confirmed
+appointment immediately. A confirmation is persisted to the student notice
+feed and in-app notification feed, appears in the student calendar, and is
+visible in the club admin's schedule. There is no separate appointment
+allocation or publication step.
 
-Admins post targets to `…/interview-days/{day_id}/cancellation-preview`, then
-submit the same target, preview token and student-visible reason to `…/cancel`.
-Targets are an individual published appointment, an exact availability period,
-or the day. The server rejects a stale preview. A period cancellation removes
-that period and cancels its published appointments. Day-only selections can
-wait for added hours. Cancelling the full day releases both unpublished
-selections and affected appointments, and requires students to choose another
-day. Audit history keeps actor, scope, reason and original appointment times.
-The application stays open for interview booking. Admins use
-`PUT …/interview-days/{day_id}/appointments/{selection_id}/attendance` to record
-`attended` or `no_show` once the confirmed appointment has ended.
+Admins use `GET /api/v1/club-admin/clubs/{id}/interview-days/{day_id}/schedule`
+to view bookings and appointment history. Cancellation retains its preview,
+confirmation, and audit flow: admins post targets to
+`…/interview-days/{day_id}/cancellation-preview`, then submit the target,
+preview token, and student-visible reason to `…/cancel`. Targets are an
+individual appointment, an availability period, or the day. Attendance remains
+available through
+`PUT …/interview-days/{day_id}/appointments/{selection_id}/attendance` after a
+confirmed appointment ends.
 
-The Student Calendar opens Interview Calendar, which loads each current
-appointment or terminal booking status from `GET /api/v1/me/interview-appointments`.
-`GET /api/v1/me/interview-notices` lists confirmations, cancellations and new-day
-notices. Flutter opens the current booking from an entry or notice, even when
-the notice describes a past state. Notices are stored in the same transaction
-as the action that created them. Unpublished schedule previews stay private
-to the club administrator.
-
+The Student Calendar loads each current appointment or terminal booking status
+from `GET /api/v1/me/interview-appointments`. The interview notice feed lists
+confirmations, cancellations, and new-day notices. Notices are stored in the
+same transaction as the action that created them.
 Migration `0009_membership_applications` adds membership records after `0008`.
 Migration `0010_interview_booking` adds days, preserved day selection history,
-and confirmed times. Club row locks serialize day selections and capacity
-edits. An advisory transaction lock serializes publication across clubs to
-prevent one applicant from receiving overlapping appointments.
+and confirmed times. Club row locks serialize slot bookings and availability
+edits. An advisory transaction lock serializes bookings across clubs to prevent
+one applicant from receiving overlapping appointments.
 
 Migration `0011_interview_lifecycle` adds expiry and attendance fields,
 cancellation audit records, and durable student notices. It backfills
-confirmation notices for appointments published under `0010`. Its downgrade
+confirmation notices for appointments confirmed under `0010`. Its downgrade
 refuses to discard recorded cancellation, expiry or attendance history.
+
+Migration `0019_interview_slot_unique` adds a partial unique index for active
+appointments sharing a day and start time. It refuses to proceed if active
+duplicates exist and does not rewrite confirmed times or historical rows. The
+new booking release requires this revision for database-level race protection.
+It was validated against the disposable PostgreSQL test database. Do not apply
+- Private database details omitted from this publication.
+stop and report the required revision instead of upgrading that database.
 
 CAMP-56 archive status and archive reasons depend on the separate club
 lifecycle work. The current admin routes require an approved, active club.

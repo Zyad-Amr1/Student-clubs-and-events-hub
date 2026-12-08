@@ -29,6 +29,13 @@ Future<StudentSession> launch(
   return session;
 }
 
+void _phoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(420, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
 void main() {
   testWidgets(
     'calendar notification opens current cancellation and reselection state',
@@ -89,7 +96,7 @@ void main() {
       await tester.tap(find.text(message));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('No published interview days are available'),
+        find.textContaining('No published future interview days are available'),
         findsOneWidget,
       );
       expect(find.textContaining('Campus closure'), findsOneWidget);
@@ -100,69 +107,86 @@ void main() {
     },
   );
 
-  testWidgets('expired day prompts reselection and never displays No-show', (
-    tester,
-  ) async {
-    const path = '/api/v1/me/applications/expired-app/interview';
-    var selected = false;
-    final transport = FakeApiTransport((call) {
-      switch ((call.method, call.uri.path)) {
-        case ('GET', '/api/v1/auth/me'):
-          return ok(profileJson);
-        case ('GET', path):
-          return ok({
-            'club_name': 'Robotics Club',
-            'application_status': 'interview_required',
-            'days': [
-              {
-                'id': 'new-day',
-                'day': '2031-02-03',
-                'seats_available': 1,
-                'can_select': true,
-              },
-            ],
-            'booking': selected
-                ? {
-                    'status': 'unscheduled',
-                    'day': '2031-02-03',
-                    'day_id': 'new-day',
-                  }
-                : {
-                    'status': 'expired',
-                    'day': '2031-02-02',
-                    'day_id': 'old-day',
-                  },
-          });
-        case ('PUT', path):
-          expect(jsonDecode(call.body!), {'day_id': 'new-day'});
-          selected = true;
-          return ok({'status': 'unscheduled'});
-        default:
-          fail('Unexpected call ${call.uri}');
-      }
-    });
-    final session = await launch(
-      tester,
-      const StudentInterviewScreen.forApplication(
-        applicationId: 'expired-app',
-        clubName: 'Robotics Club',
-      ),
-      transport,
-    );
-    expect(
-      find.textContaining('ended without a published appointment'),
-      findsOneWidget,
-    );
-    final chooseDay = find.text('Choose Interview Day');
-    await tester.ensureVisible(chooseDay);
-    await tester.pumpAndSettle();
-    await tester.tap(chooseDay);
-    await tester.pumpAndSettle();
-    expect(find.text('Awaiting Schedule'), findsWidgets);
-    expect(find.textContaining('No-show'), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    session.dispose();
-  });
+  testWidgets(
+    'expired appointment history allows direct booking on a future day',
+    (tester) async {
+      _phoneViewport(tester);
+      const path = '/api/v1/me/applications/expired-app/interview';
+      var selected = false;
+      final transport = FakeApiTransport((call) {
+        switch ((call.method, call.uri.path)) {
+          case ('GET', '/api/v1/auth/me'):
+            return ok(profileJson);
+          case ('GET', path):
+            return ok({
+              'club_name': 'Robotics Club',
+              'application_status': 'interview_required',
+              'days': [
+                {
+                  'id': 'new-day',
+                  'day': '2031-02-03',
+                  'seats_available': 1,
+                  'can_select': true,
+                  'slots': [
+                    {
+                      'starts_at': '2031-02-03T10:00:00Z',
+                      'ends_at': '2031-02-03T10:20:00Z',
+                      'available': !selected,
+                      'status': selected ? 'booked' : 'available',
+                    },
+                  ],
+                },
+              ],
+              'booking': selected
+                  ? {
+                      'status': 'confirmed',
+                      'day': '2031-02-03',
+                      'day_id': 'new-day',
+                      'starts_at': '2031-02-03T10:00:00Z',
+                      'ends_at': '2031-02-03T10:20:00Z',
+                    }
+                  : {
+                      'status': 'expired',
+                      'day': '2031-02-02',
+                      'day_id': 'old-day',
+                    },
+            });
+          case ('PUT', path):
+            expect(jsonDecode(call.body!), {
+              'day_id': 'new-day',
+              'starts_at': '2031-02-03T10:00:00Z',
+            });
+            selected = true;
+            return ok({'status': 'confirmed'});
+          default:
+            fail('Unexpected call ${call.uri}');
+        }
+      });
+      final session = await launch(
+        tester,
+        const StudentInterviewScreen.forApplication(
+          applicationId: 'expired-app',
+          clubName: 'Robotics Club',
+        ),
+        transport,
+      );
+      expect(find.text('Expired'), findsOneWidget);
+      expect(
+        find.textContaining('This interview day has ended'),
+        findsOneWidget,
+      );
+      final bookButton = find.widgetWithText(FilledButton, 'Book');
+      await tester.ensureVisible(bookButton);
+      await tester.tap(bookButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm booking'));
+      await tester.pumpAndSettle();
+      expect(find.text('Confirmed'), findsWidgets);
+      expect(find.textContaining('No-show'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      session.dispose();
+    },
+  );
 
   testWidgets('ended availability is explained and cannot be selected', (
     tester,
@@ -182,6 +206,7 @@ void main() {
                 'day': '2031-02-03',
                 'seats_available': 2,
                 'can_select': false,
+                'slots': [],
                 'availability_message': "Today's interview availability has ended. Choose another day.",
               },
             ],
@@ -200,133 +225,8 @@ void main() {
       transport,
     );
     expect(find.textContaining('availability has ended'), findsOneWidget);
-    final choose = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Choose Interview Day'),
-    );
-    expect(choose.onPressed, isNull);
+    expect(find.widgetWithText(FilledButton, 'Book'), findsNothing);
     expect(transport.calls.where((call) => call.method == 'PUT'), isEmpty);
-    await tester.pumpWidget(const SizedBox.shrink());
-    session.dispose();
-  });
-
-  testWidgets('admin tabs separate applicants, drafts and published slots', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(900, 1200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final date = DateTime.now().toUtc().add(const Duration(days: 4));
-    final dayDate =
-        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    const days = '/api/v1/club-admin/clubs/$clubId/interview-days';
-    const applications = '/api/v1/club-admin/clubs/$clubId/applications';
-    const schedule = '$days/day-1/schedule';
-    final transport = FakeApiTransport((call) {
-      switch ((call.method, call.uri.path)) {
-        case ('GET', '/api/v1/auth/me'):
-          return ok(profileJson);
-        case ('GET', days):
-          return ok({
-            'days': [
-              {
-                'id': 'day-1',
-                'day': dayDate,
-                'selected': 2,
-                'capacity': 3,
-                'duration_minutes': 10,
-                'break_minutes': 5,
-                'periods': [],
-                'cancelled': false,
-              },
-            ],
-          });
-        case ('GET', applications):
-          return ok({
-            'applications': [
-              {
-                'id': 'awaiting-app',
-                'club_id': clubId,
-                'club_name': 'Robotics Club',
-                'applicant_name': 'Awaiting Student',
-                'status': 'interview_required',
-                'submitted_at': '2030-01-01T10:00:00Z',
-              },
-              {
-                'id': 'published-app',
-                'club_id': clubId,
-                'club_name': 'Robotics Club',
-                'applicant_name': 'Published Student',
-                'status': 'interview_required',
-                'submitted_at': '2030-01-02T10:00:00Z',
-                'interview_booking': {
-                  'day_id': 'day-1',
-                  'day': dayDate,
-                  'status': 'confirmed',
-                  'starts_at': '${dayDate}T10:15:00Z',
-                  'ends_at': '${dayDate}T10:25:00Z',
-                },
-              },
-            ],
-            'has_more': false,
-          });
-        case ('GET', schedule):
-          return ok({
-            'cancelled': false,
-            'periods': [],
-            'cancellations': [],
-            'applicants_requiring_interview': [],
-            'applicants_without_day': [],
-            'slots': [
-              {
-                'selection_id': 'draft-slot',
-                'applicant_name': 'Draft Student',
-                'status': 'proposed',
-                'starts_at': '${dayDate}T10:00:00Z',
-                'ends_at': '${dayDate}T10:10:00Z',
-              },
-              {
-                'selection_id': 'published-slot',
-                'applicant_name': 'Published Student',
-                'status': 'confirmed',
-                'starts_at': '${dayDate}T10:15:00Z',
-                'ends_at': '${dayDate}T10:25:00Z',
-              },
-            ],
-          });
-        default:
-          fail('Unexpected call ${call.uri}');
-      }
-    });
-    final session = await launch(
-      tester,
-      const AdminInterviewDaysScreen(
-        ManagedClub(id: clubId, name: 'Robotics Club'),
-      ),
-      transport,
-    );
-    expect(find.text('Awaiting Student'), findsOneWidget);
-    expect(find.text('Published Student'), findsOneWidget);
-    await tester.tap(find.text('Awaiting day · 1'));
-    await tester.pumpAndSettle();
-    expect(find.text('Awaiting Student'), findsOneWidget);
-    expect(find.text('Published Student'), findsNothing);
-
-    await tester.tap(find.text('Schedule'));
-    await tester.pumpAndSettle();
-    expect(find.text('Draft Student'), findsOneWidget);
-    expect(find.text('Published Student'), findsOneWidget);
-    expect(find.textContaining('Break · 5 min'), findsOneWidget);
-    await tester.tap(find.text('Drafts · 1'));
-    await tester.pumpAndSettle();
-    expect(find.text('Draft Student'), findsOneWidget);
-    expect(find.text('Published Student'), findsNothing);
-    expect(find.textContaining('Publish schedule · 1'), findsOneWidget);
-
-    await tester.tap(find.text('Published · 1'));
-    await tester.pumpAndSettle();
-    expect(find.text('Published Student'), findsOneWidget);
-    expect(find.text('Draft Student'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();
   });

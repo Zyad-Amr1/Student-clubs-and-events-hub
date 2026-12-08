@@ -6,12 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 String _interviewLabel(Object? status) => switch (status) {
   'confirmed' => 'Appointment Confirmed',
-  'unscheduled' => 'Awaiting Schedule',
+  'unscheduled' => 'Awaiting Booking',
   'attended' => 'Interview Completed',
   'no_show' => 'No-show',
   'cancelled' => 'Interview Cancelled',
   'expired' => 'Day Expired',
-  _ => 'No interview day selected',
+  _ => 'Interview booking needed',
 };
 
 class MembershipScreen extends StatefulWidget {
@@ -151,16 +151,19 @@ class _MembershipScreenState extends State<MembershipScreen> {
       'confirmed' =>
         'Your appointment time is confirmed and available in Calendar.',
       'unscheduled' =>
-        'The club must publish an appointment time before it is confirmed.',
+        'Choose an available interview time to confirm your appointment.',
       'cancelled' =>
         'Review the cancellation details and choose another day if available.',
       'expired' => 'Choose another interview day.',
       'attended' => 'Your interview is complete.',
       'no_show' => 'Your appointment was marked as a no-show. Contact the club if this needs review.',
-      _ => 'Choose an interview day to continue.',
+      _ => 'Choose an interview day and time to book.',
     };
     final canChoose =
-        booking == null || status == 'cancelled' || status == 'expired';
+        booking == null ||
+        status == 'unscheduled' ||
+        status == 'cancelled' ||
+        status == 'expired';
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Column(
@@ -196,7 +199,7 @@ class _MembershipScreenState extends State<MembershipScreen> {
             ),
             icon: const Icon(Icons.event_available_outlined),
             label: Text(
-              canChoose ? 'Choose Interview Day' : 'View Interview Details',
+              canChoose ? 'Book Interview' : 'View Interview Details',
             ),
           ),
         ],

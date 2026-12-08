@@ -29,38 +29,21 @@ extension InterviewApi on CampusApi {
         token: token,
       );
 
-  Future<void> publishInterviews(
-    String token,
-    String club,
-    String day,
-    List<JsonObject> slots,
-  ) async {
-    await _request(
-      'POST',
-      '${_adminDays(club)}/${Uri.encodeComponent(day)}/schedule',
-      token: token,
-      body: {'appointments': slots},
-    );
-  }
-
   Future<JsonObject> studentInterview(String token, String application) =>
       _request('GET', _studentInterview(application), token: token);
 
-  Future<void> selectInterviewDay(
+  Future<void> bookInterviewSlot(
     String token,
     String application,
     String day,
+    String startsAt,
   ) async {
     await _request(
       'PUT',
       _studentInterview(application),
       token: token,
-      body: {'day_id': day},
+      body: {'day_id': day, 'starts_at': startsAt},
     );
-  }
-
-  Future<void> withdrawInterviewDay(String token, String application) async {
-    await _request('DELETE', _studentInterview(application), token: token);
   }
 
   Future<JsonObject> interviewAppointments(String token) =>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campusconnect/core/input_text.dart';
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/app/design.dart';
@@ -9,7 +11,7 @@ List<JsonObject> _items(JsonObject data, String key) =>
 
 String _statusLabel(Object? status) => switch (status) {
   'confirmed' => 'Confirmed',
-  'unscheduled' => 'Awaiting Schedule',
+  'unscheduled' => 'Awaiting Booking',
   'withdrawn' => 'Withdrawn',
   'attended' => 'Attended',
   'no_show' => 'No-show',
@@ -20,7 +22,7 @@ String _statusLabel(Object? status) => switch (status) {
 
 String _scheduleStatus(Object? status) => switch (status) {
   'proposed' => 'Draft',
-  'confirmed' => 'Published',
+  'confirmed' => 'Booked',
   'attended' => 'Attended',
   'no_show' => 'No-show',
   'cancelled' => 'Cancelled',
@@ -98,6 +100,15 @@ class _InterviewPageState extends State<_InterviewPage> {
       if (mounted) _data = data;
     } on ApiFailure catch (error) {
       _error = error.message;
+      if (error.statusCode == 409) {
+        try {
+          _data = await session.authenticated(
+            (token) => widget.load(session.api, token),
+          );
+        } catch (_) {
+          // Keep the conflict explanation visible if refresh also fails.
+        }
+      }
     } catch (_) {
       _error = 'Could not load the interview information.';
     } finally {
@@ -159,23 +170,21 @@ class StudentInterviewScreen extends StatelessWidget {
     required this.clubName,
     super.key,
   });
+
   final String applicationId;
   final String clubName;
 
   @override
   Widget build(BuildContext context) => _InterviewPage(
-    title: 'Interview Details',
+    title: 'Book Interview',
     load: (api, token) => api.studentInterview(token, applicationId),
     children: (context, data, busy, change) {
       final booking = data['booking'] as JsonObject?;
       final status = booking?['status'];
-      final hasAppointment = {
-        'confirmed',
-        'attended',
-        'no_show',
-      }.contains(status);
-      final waiting = status == 'unscheduled';
       final days = _items(data, 'days');
+      final canBook =
+          booking == null ||
+          {'unscheduled', 'cancelled', 'expired', 'withdrawn'}.contains(status);
       final applicationStatus = data['application_status'] as String?;
       final applicationLabel = switch (applicationStatus) {
         'interview_required' => 'Interview Required',
@@ -183,10 +192,58 @@ class StudentInterviewScreen extends StatelessWidget {
         'rejected' => 'Application Rejected',
         _ => 'Application Pending',
       };
+
+      Future<void> confirmBooking(JsonObject day, JsonObject slot) async {
+        final startsAt = slot['starts_at'] as String;
+        final endsAt = slot['ends_at'] as String;
+        final localStart = DateTime.parse(startsAt).toLocal();
+        final labels = MaterialLocalizations.of(context);
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Confirm interview booking?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${data['club_name'] as String? ?? clubName}\n'
+                  '${labels.formatFullDate(localStart)}\n'
+                  '${_slotRange(context, startsAt, endsAt)}\n\n'
+                  'Confirm to reserve this time immediately.',
+                ),
+                const SizedBox(height: 12),
+                const _SlotStateLabel('Selected'),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Choose another slot'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Confirm booking'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && context.mounted) {
+          await change(
+            (api, token) => api.bookInterviewSlot(
+              token,
+              applicationId,
+              day['id'] as String,
+              startsAt,
+            ),
+          );
+        }
+      }
+
       return [
         CampusHeader(
           data['club_name'] as String? ?? clubName,
-          'Your membership application and interview status are shown here.',
+          'Choose an available time and confirm your interview booking.',
           icon: Icons.event_available_outlined,
         ),
         const SizedBox(height: CampusSpacing.field),
@@ -196,7 +253,7 @@ class StudentInterviewScreen extends StatelessWidget {
         CampusSectionHeader(title: 'Interview appointment'),
         if (booking == null)
           const CampusFeedback(
-            'No interview day is selected. Choose an available day to continue.',
+            'Choose a published interview day and an available time slot.',
             icon: Icons.event_available_outlined,
           )
         else
@@ -209,88 +266,50 @@ class StudentInterviewScreen extends StatelessWidget {
                   CampusStatus(_statusLabel(status)),
                   if (booking['day'] is String) ...[
                     const SizedBox(height: 10),
-                    Text('Selected day · ${_displayDay(context, booking)}'),
+                    Text('Interview day · ${_displayDay(context, booking)}'),
                   ],
-                  if (hasAppointment && booking['starts_at'] is String) ...[
-                    const SizedBox(height: 10),
+                  if (booking['starts_at'] is String &&
+                      {
+                        'confirmed',
+                        'attended',
+                        'no_show',
+                      }.contains(status)) ...[
+                    const SizedBox(height: 8),
                     Text(
-                      'Start · ${_localTime(context, booking['starts_at'] as String)}',
+                      'Confirmed · ${_localTime(context, booking['starts_at'] as String)}',
                     ),
                     if (booking['ends_at'] is String)
                       Text(
-                        'End · ${_localTime(context, booking['ends_at'] as String)}',
+                        'Ends · ${_slotRange(context, booking['starts_at'] as String, booking['ends_at'] as String).split(' – ').last}',
                       ),
-                  ] else if (waiting) ...[
-                    const SizedBox(height: 8),
-                    const Text('Appointment time · Not assigned yet'),
                     const SizedBox(height: 4),
                     const Text(
-                      'The Club Admin must publish the schedule before an appointment time is confirmed.',
+                      'This appointment is confirmed and appears in your calendar.',
+                    ),
+                  ],
+                  if (status == 'unscheduled') ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Choose an available time below to confirm your booking.',
                     ),
                   ],
                   if (status == 'cancelled') ...[
                     const SizedBox(height: 8),
-                    const Text('This appointment is cancelled.'),
-                    if (booking['starts_at'] case final String startsAt)
-                      Text(
-                        'Cancelled appointment · ${_localTime(context, startsAt)}',
-                      ),
+                    const Text(
+                      'This appointment is cancelled. Choose another available slot.',
+                    ),
                     if (booking['cancellation_reason'] case final String reason)
                       Text('Reason · $reason'),
                   ],
                   if (status == 'expired') ...[
                     const SizedBox(height: 8),
                     const Text(
-                      'This day ended without a published appointment. Choose another day.',
+                      'This interview day has ended. Choose another available slot.',
                     ),
-                  ],
-                  if (status == 'withdrawn') ...[
-                    const SizedBox(height: 8),
-                    const Text('Your previous day selection was withdrawn.'),
                   ],
                   if (status == 'attended' || status == 'no_show') ...[
                     const SizedBox(height: 8),
                     Text('Interview outcome · ${_statusLabel(status)}'),
-                  ],
-                  if (waiting) ...[
-                    const SizedBox(height: CampusSpacing.field),
-                    OutlinedButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () async {
-                              final confirmed = await showDialog<bool>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: const Text('Withdraw day selection?'),
-                                  content: const Text(
-                                    'You will lose this interview day selection and will need to choose a day again.',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, false),
-                                      child: const Text('Keep Selection'),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, true),
-                                      child: const Text('Withdraw Selection'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (confirmed == true && context.mounted) {
-                                await change(
-                                  (api, token) => api.withdrawInterviewDay(
-                                    token,
-                                    applicationId,
-                                  ),
-                                );
-                              }
-                            },
-                      icon: const Icon(Icons.person_remove_outlined),
-                      label: const Text('Withdraw Selection'),
-                    ),
                   ],
                 ],
               ),
@@ -298,58 +317,88 @@ class StudentInterviewScreen extends StatelessWidget {
           ),
         if (days.isNotEmpty) ...[
           const SizedBox(height: CampusSpacing.section),
-          CampusSectionHeader(title: 'Available interview days'),
+          CampusSectionHeader(title: 'Published interview days'),
           for (final day in days)
             Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _displayDay(context, day),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    if (booking?['day_id'] == day['id'])
-                      CampusStatus(_statusLabel(status))
-                    else if (day['can_select'] == false)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.info_outline, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              day['availability_message'] as String? ??
-                                  'This day is unavailable.',
+              child: ExpansionTile(
+                initiallyExpanded: days.length == 1,
+                title: Text(_displayDay(context, day)),
+                subtitle: Text('${day['seats_available']} available slots'),
+                children: [
+                  for (final slot
+                      in day['slots'] is List
+                          ? _items(day, 'slots')
+                          : const <JsonObject>[])
+                    Builder(
+                      builder: (context) {
+                        final state =
+                            slot['status'] as String? ??
+                            (slot['available'] == true
+                                ? 'available'
+                                : 'booked');
+                        final availableForStudent =
+                            state == 'available' && canBook;
+                        final stateLabel = switch (state) {
+                          'available' => 'Available',
+                          'booked' => 'Booked',
+                          'expired' => 'Expired',
+                          _ => 'Unavailable',
+                        };
+                        final bookingActive = {
+                          'confirmed',
+                          'attended',
+                          'no_show',
+                        }.contains(status);
+                        final displayStateLabel = !canBook && bookingActive
+                            ? state == 'booked'
+                                  ? 'Booked'
+                                  : 'Unavailable'
+                            : stateLabel;
+                        return ListTile(
+                          leading: Icon(
+                            availableForStudent
+                                ? Icons.schedule_outlined
+                                : Icons.event_busy_outlined,
+                          ),
+                          title: Text(
+                            _slotRange(
+                              context,
+                              slot['starts_at'] as String,
+                              slot['ends_at'] as String,
                             ),
                           ),
-                        ],
-                      )
-                    else
-                      Text('${day['seats_available']} places available'),
-                    if (booking?['day_id'] != day['id']) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: busy || day['can_select'] == false
-                              ? null
-                              : () => change(
-                                  (api, token) => api.selectInterviewDay(
-                                    token,
-                                    applicationId,
-                                    day['id'] as String,
-                                  ),
-                                ),
-                          icon: const Icon(Icons.event_available_outlined),
-                          label: const Text('Choose Interview Day'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                          subtitle: Text(
+                            availableForStudent
+                                ? stateLabel
+                                : !canBook && bookingActive
+                                ? state == 'booked'
+                                      ? 'Booked · your confirmed interview'
+                                      : 'Unavailable while your interview is confirmed'
+                                : stateLabel,
+                          ),
+                          trailing: availableForStudent
+                              ? FilledButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () => confirmBooking(day, slot),
+                                  child: const Text('Book'),
+                                )
+                              : _SlotStateLabel(displayStateLabel),
+                        );
+                      },
+                    ),
+                  if (day['slots'] is List && _items(day, 'slots').isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('No future slots remain for this day.'),
+                    ),
+                  if (day['availability_message'] is String &&
+                      day['can_select'] != true)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(day['availability_message'] as String),
+                    ),
+                ],
               ),
             ),
         ] else if (booking == null ||
@@ -357,7 +406,7 @@ class StudentInterviewScreen extends StatelessWidget {
             status == 'cancelled') ...[
           const SizedBox(height: CampusSpacing.field),
           const CampusFeedback(
-            'No published interview days are available. Check again later or contact the club.',
+            'No published future interview days are available. Check again later or contact the club.',
             icon: Icons.event_busy_outlined,
           ),
         ],
@@ -366,11 +415,98 @@ class StudentInterviewScreen extends StatelessWidget {
   );
 }
 
-enum _InterviewTab { applicants, schedule }
+String _slotRange(BuildContext context, String startsAt, String endsAt) {
+  final start = DateTime.parse(startsAt).toLocal();
+  final end = DateTime.parse(endsAt).toLocal();
+  final labels = MaterialLocalizations.of(context);
+  return '${labels.formatTimeOfDay(TimeOfDay.fromDateTime(start))} - '
+      '${labels.formatTimeOfDay(TimeOfDay.fromDateTime(end))}';
+}
 
-enum _ApplicantFilter { all, awaitingDay, unscheduled, scheduled }
+class _SlotStateLabel extends StatelessWidget {
+  const _SlotStateLabel(this.label);
 
-enum _AppointmentFilter { all, drafts, published, needsTime, history }
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: label == 'Available' || label == 'Selected'
+          ? CampusColors.lavenderActive
+          : CampusColors.canvas,
+      border: Border.all(color: CampusColors.line),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      label,
+      style: TextStyle(
+        color: label == 'Available' || label == 'Selected'
+            ? CampusColors.purple
+            : CampusColors.ink,
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
+      ),
+    ),
+  );
+}
+
+class _SlotMetrics extends StatelessWidget {
+  const _SlotMetrics({
+    required this.total,
+    required this.booked,
+    required this.available,
+  });
+
+  final int total;
+  final int booked;
+  final int available;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    decoration: BoxDecoration(
+      color: CampusColors.canvas,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: CampusColors.line),
+    ),
+    child: Row(
+      children: [
+        _metric('Total slots', total),
+        _metric('Booked', booked),
+        _metric('Available', available),
+      ],
+    ),
+  );
+
+  Widget _metric(String label, int value) => Expanded(
+    child: Column(
+      children: [
+        Text(
+          '$value',
+          style: const TextStyle(
+            color: CampusColors.ink,
+            fontWeight: FontWeight.w800,
+            fontSize: 20,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          style: const TextStyle(
+            color: CampusColors.inkMuted,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+enum _AdminInterviewView { schedule, applicants }
 
 class AdminInterviewDaysScreen extends StatefulWidget {
   const AdminInterviewDaysScreen(this.club, {super.key});
@@ -383,23 +519,39 @@ class AdminInterviewDaysScreen extends StatefulWidget {
 
 class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
   List<JsonObject> _days = const [];
-  List<MembershipApplication> _applications = const [];
+  final List<MembershipApplication> _applicants = [];
   JsonObject? _schedule;
   String? _selectedDayId;
-  _InterviewTab _tab = _InterviewTab.applicants;
-  _ApplicantFilter _applicantFilter = _ApplicantFilter.all;
-  _AppointmentFilter _appointmentFilter = _AppointmentFilter.all;
-  final Set<String> _uncheckedDrafts = {};
+  _AdminInterviewView _view = _AdminInterviewView.schedule;
   bool _busy = true;
   bool _scheduleBusy = false;
+  bool _applicantsBusy = false;
+  bool _applicantsMore = false;
+  int _applicantsPage = 1;
   String? _error;
+  Timer? _scheduleRefreshTimer;
 
   @override
   void initState() {
     super.initState();
+    _scheduleRefreshTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted &&
+          _view == _AdminInterviewView.schedule &&
+          !_busy &&
+          !_scheduleBusy &&
+          _selectedDayId != null) {
+        _refreshSchedule();
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _refresh();
     });
+  }
+
+  @override
+  void dispose() {
+    _scheduleRefreshTimer?.cancel();
+    super.dispose();
   }
 
   String get _todayUtc =>
@@ -416,31 +568,14 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
       day['cancelled'] != true &&
       (day['day'] as String).compareTo(_todayUtc) >= 0;
 
-  List<JsonObject> get _upcomingDays => _days.where(_isUpcoming).toList();
-
-  Future<({List<JsonObject> days, List<MembershipApplication> applications})>
-  _fetchOverview() async {
+  Future<List<JsonObject>> _fetchDays() async {
     final session = StudentSessionScope.of(context);
     return session.authenticated((token) async {
       final daysResponse = await session.api.interviewDays(
         token,
         widget.club.id,
       );
-      final days = _items(daysResponse, 'days');
-      final applications = <MembershipApplication>[];
-      var page = 1;
-      bool more;
-      do {
-        final result = await session.api.applications(
-          token,
-          clubId: widget.club.id,
-          page: page,
-        );
-        applications.addAll(result.items);
-        more = result.more;
-        page++;
-      } while (more);
-      return (days: days, applications: applications);
+      return _items(daysResponse, 'days');
     });
   }
 
@@ -451,23 +586,20 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
       _error = null;
     });
     try {
-      final overview = await _fetchOverview();
+      final days = await _fetchDays();
       var selected = _selectedDayId;
-      if (!overview.days.any((day) => day['id'] == selected)) {
-        selected = overview.days.isEmpty
+      if (!days.any((day) => day['id'] == selected)) {
+        selected = days.isEmpty
             ? null
-            : overview.days.where(_isUpcoming).firstOrNull?['id'] as String? ??
-                  overview.days.last['id'] as String;
+            : days.where(_isUpcoming).firstOrNull?['id'] as String? ??
+                  days.last['id'] as String;
       }
       if (!mounted) return;
       setState(() {
-        _days = overview.days;
-        _applications = overview.applications;
+        _days = days;
         _selectedDayId = selected;
       });
-      if (_tab == _InterviewTab.schedule && selected != null) {
-        await _refreshSchedule();
-      }
+      if (selected != null) await _refreshSchedule();
     } on ApiFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {
@@ -505,6 +637,43 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
       if (mounted) setState(() => _error = 'Could not load this schedule.');
     } finally {
       if (mounted) setState(() => _scheduleBusy = false);
+    }
+  }
+
+  Future<void> _loadApplicants({bool reset = false}) async {
+    if (_applicantsBusy || (!reset && !_applicantsMore)) return;
+    setState(() {
+      _applicantsBusy = true;
+      _error = null;
+    });
+    try {
+      final session = StudentSessionScope.of(context);
+      final page = reset ? 1 : _applicantsPage;
+      final result = await session.authenticated(
+        (token) =>
+            session.api.applications(token, clubId: widget.club.id, page: page),
+      );
+      if (!mounted) return;
+      setState(() {
+        if (reset) _applicants.clear();
+        _applicants.addAll(result.items);
+        _applicantsMore = result.more;
+        _applicantsPage = page + 1;
+      });
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not load club applicants.');
+    } finally {
+      if (mounted) setState(() => _applicantsBusy = false);
+    }
+  }
+
+  void _selectView(_AdminInterviewView view) {
+    if (_view == view) return;
+    setState(() => _view = view);
+    if (view == _AdminInterviewView.applicants) {
+      _loadApplicants(reset: true);
     }
   }
 
@@ -553,101 +722,7 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
       ),
     );
     if (changed == true && mounted) {
-      setState(() => _appointmentFilter = _AppointmentFilter.all);
       await _refresh();
-    }
-  }
-
-  int get _awaitingDayCount => _applications.where((application) {
-    final booking = application.interviewBooking;
-    return application.status == 'interview_required' &&
-        (booking == null || booking['day_id'] == null);
-  }).length;
-
-  int get _unscheduledCount => _applications.where((application) {
-    final booking = application.interviewBooking;
-    return application.status == 'interview_required' &&
-        booking != null &&
-        {'unscheduled', 'expired', 'cancelled'}.contains(booking['status']);
-  }).length;
-
-  int get _scheduledCount => _applications.where((application) {
-    final booking = application.interviewBooking;
-    return application.status == 'interview_required' &&
-        booking != null &&
-        {'confirmed', 'attended', 'no_show'}.contains(booking['status']);
-  }).length;
-
-  bool _matchesApplicant(MembershipApplication application) {
-    final booking = application.interviewBooking;
-    return switch (_applicantFilter) {
-      _ApplicantFilter.all => true,
-      _ApplicantFilter.awaitingDay =>
-        application.status == 'interview_required' &&
-            (booking == null || booking['day_id'] == null),
-      _ApplicantFilter.unscheduled =>
-        application.status == 'interview_required' &&
-            booking != null &&
-            {'unscheduled', 'expired', 'cancelled'}.contains(booking['status']),
-      _ApplicantFilter.scheduled =>
-        application.status == 'interview_required' &&
-            booking != null &&
-            {'confirmed', 'attended', 'no_show'}.contains(booking['status']),
-    };
-  }
-
-  String _applicantStatus(MembershipApplication application) {
-    final booking = application.interviewBooking;
-    if (application.status != 'interview_required') {
-      return application.statusLabel;
-    }
-    if (booking == null || booking['day_id'] == null) {
-      return 'Awaiting day selection';
-    }
-    return switch (booking['status']) {
-      'confirmed' => 'Scheduled',
-      'unscheduled' => 'Unscheduled',
-      'attended' => 'Attended',
-      'no_show' => 'No-show',
-      'cancelled' => 'Appointment cancelled',
-      'expired' => 'Day ended',
-      _ => application.statusLabel,
-    };
-  }
-
-  String _applicantDetails(BuildContext context, MembershipApplication app) {
-    final booking = app.interviewBooking;
-    final day = booking?['day'] as String?;
-    final starts = booking?['starts_at'] as String?;
-    return [
-      _applicantStatus(app),
-      if (day != null) _displayDay(context, {'day': day}),
-      if (starts != null) _localTime(context, starts),
-    ].join(' · ');
-  }
-
-  void _openSchedule(String dayId) {
-    setState(() {
-      _selectedDayId = dayId;
-      _tab = _InterviewTab.schedule;
-      _appointmentFilter = _AppointmentFilter.all;
-    });
-    _refreshSchedule();
-  }
-
-  Future<void> _selectTab(_InterviewTab tab) async {
-    setState(() => _tab = tab);
-    if (tab == _InterviewTab.schedule) await _refreshSchedule();
-  }
-
-  String _nextActionLabel() =>
-      _upcomingDays.isEmpty ? 'Create interview day' : 'Open schedule';
-
-  void _nextAction() {
-    if (_upcomingDays.isEmpty) {
-      _editDay();
-    } else {
-      _selectTab(_InterviewTab.schedule);
     }
   }
 
@@ -661,16 +736,17 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh interviews',
-            onPressed: _busy || _scheduleBusy ? null : _refresh,
+            onPressed: _busy || _scheduleBusy || _applicantsBusy
+                ? null
+                : _view == _AdminInterviewView.applicants
+                ? () => _loadApplicants(reset: true)
+                : _refresh,
             icon: const Icon(Icons.refresh),
           ),
           PopupMenuButton<String>(
             tooltip: 'Interview day actions',
             onSelected: (action) {
               switch (action) {
-                case 'create':
-                  _editDay();
-                  break;
                 case 'edit':
                   if (selectedDay != null) _editDay(selectedDay);
                   break;
@@ -680,7 +756,6 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
               }
             },
             itemBuilder: (context) => [
-              const PopupMenuItem(value: 'create', child: Text('Create day')),
               if (selectedDay != null && !selectedIsCancelled)
                 const PopupMenuItem(
                   value: 'edit',
@@ -713,99 +788,122 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
                   widget.club.name,
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: 10),
-                if (_days.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedDayId,
-                    decoration: const InputDecoration(
-                      labelText: 'Interview day',
-                      isDense: true,
-                    ),
-                    items: [
-                      for (final day in _days)
-                        DropdownMenuItem(
-                          value: day['id'] as String,
-                          child: Text(
-                            '${_displayDay(context, day)}${day['cancelled'] == true ? ' · Cancelled' : ''}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: _busy || _scheduleBusy
-                        ? null
-                        : (value) {
-                            if (value == null) return;
-                            setState(() {
-                              _selectedDayId = value;
-                              _schedule = null;
-                              _appointmentFilter = _AppointmentFilter.all;
-                            });
-                            if (_tab == _InterviewTab.schedule) {
-                              _refreshSchedule();
-                            }
-                          },
-                  ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+                const SizedBox(height: 12),
+                Row(
                   children: [
-                    Chip(label: Text('${_applications.length} applicants')),
-                    Chip(label: Text('$_awaitingDayCount awaiting day')),
-                    Chip(label: Text('$_unscheduledCount unscheduled')),
-                    Chip(label: Text('$_scheduledCount scheduled')),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 48,
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : _nextAction,
-                    icon: Icon(
-                      _upcomingDays.isEmpty
-                          ? Icons.add_circle_outline
-                          : Icons.schedule_outlined,
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: _busy || _scheduleBusy || _applicantsBusy
+                            ? null
+                            : () => _selectView(_AdminInterviewView.schedule),
+                        icon: const Icon(Icons.event_note_outlined, size: 18),
+                        label: const Text('Schedule'),
+                        style: _viewButtonStyle(
+                          _view == _AdminInterviewView.schedule,
+                        ),
+                      ),
                     ),
-                    label: Text(_nextActionLabel()),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SegmentedButton<_InterviewTab>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _InterviewTab.applicants,
-                      label: Text('Applicants'),
-                      icon: Icon(Icons.people_outline),
-                    ),
-                    ButtonSegment(
-                      value: _InterviewTab.schedule,
-                      label: Text('Schedule'),
-                      icon: Icon(Icons.event_note_outlined),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextButton.icon(
+                        onPressed: _busy || _scheduleBusy || _applicantsBusy
+                            ? null
+                            : () => _selectView(_AdminInterviewView.applicants),
+                        icon: const Icon(Icons.people_outline, size: 18),
+                        label: const Text('Applicants'),
+                        style: _viewButtonStyle(
+                          _view == _AdminInterviewView.applicants,
+                        ),
+                      ),
                     ),
                   ],
-                  selected: {_tab},
-                  onSelectionChanged: _busy
-                      ? null
-                      : (selection) => _selectTab(selection.first),
                 ),
-                if (_busy || _scheduleBusy) ...[
+                if (_view == _AdminInterviewView.schedule) ...[
+                  const SizedBox(height: 10),
+                  if (_days.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: _selectedDayId,
+                      decoration: const InputDecoration(
+                        labelText: 'Interview day',
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final day in _days)
+                          DropdownMenuItem(
+                            value: day['id'] as String,
+                            child: Text(
+                              '${_displayDay(context, day)}${day['cancelled'] == true ? ' · Cancelled' : ''}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: _busy || _scheduleBusy
+                          ? null
+                          : (value) {
+                              if (value == null) return;
+                              setState(() {
+                                _selectedDayId = value;
+                                _schedule = null;
+                              });
+                              _refreshSchedule();
+                            },
+                    ),
                   const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                ],
-                if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  CampusFeedback(
-                    _error!,
-                    icon: Icons.error_outline,
-                    retry: _busy || _scheduleBusy ? null : _refresh,
-                    retryLabel: 'Refresh and retry',
+                  FilledButton.icon(
+                    onPressed: _busy ? null : () => _editDay(),
+                    icon: const Icon(Icons.add_circle_outline),
+                    label: const Text('Add interview day'),
                   ),
-                ],
-                const SizedBox(height: 12),
-                if (_tab == _InterviewTab.applicants)
-                  ..._buildApplicants(context)
-                else
+                  if (_busy || _scheduleBusy) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    CampusFeedback(
+                      _error!,
+                      icon: Icons.error_outline,
+                      retry: _busy || _scheduleBusy ? null : _refresh,
+                      retryLabel: 'Refresh and retry',
+                    ),
+                  ],
+                  const SizedBox(height: 12),
                   ..._buildSchedule(context),
+                ] else ...[
+                  const SizedBox(height: 10),
+                  if (_error != null)
+                    CampusFeedback(
+                      _error!,
+                      icon: Icons.error_outline,
+                      retry: _applicantsBusy
+                          ? null
+                          : () => _loadApplicants(reset: true),
+                      retryLabel: 'Refresh applicants',
+                    ),
+                  Text(
+                    '${_applicants.length} applicants',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  if (_applicantsBusy) const LinearProgressIndicator(),
+                  if (_applicants.isEmpty && !_applicantsBusy)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text('No applicants yet.'),
+                    ),
+                  for (final application in _applicants)
+                    _applicantTile(context, application),
+                  if (_applicantsMore)
+                    Align(
+                      alignment: Alignment.center,
+                      child: TextButton(
+                        onPressed: _applicantsBusy
+                            ? null
+                            : () => _loadApplicants(),
+                        child: const Text('Load more applicants'),
+                      ),
+                    ),
+                ],
               ],
             ),
           ),
@@ -814,149 +912,75 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
     );
   }
 
-  List<Widget> _buildApplicants(BuildContext context) {
-    final filtered = _applications.where(_matchesApplicant).toList();
-    final filters = <(_ApplicantFilter, String, int)>[
-      (_ApplicantFilter.all, 'All', _applications.length),
-      (_ApplicantFilter.awaitingDay, 'Awaiting day', _awaitingDayCount),
-      (_ApplicantFilter.unscheduled, 'Unscheduled', _unscheduledCount),
-      (_ApplicantFilter.scheduled, 'Scheduled', _scheduledCount),
-    ];
-    return [
-      Wrap(
-        spacing: 8,
-        runSpacing: 0,
-        children: [
-          for (final (filter, label, count) in filters)
-            ChoiceChip(
-              label: Text('$label · $count'),
-              selected: _applicantFilter == filter,
-              onSelected: _busy
-                  ? null
-                  : (_) => setState(() => _applicantFilter = filter),
-            ),
-        ],
+  ButtonStyle _viewButtonStyle(bool selected) => TextButton.styleFrom(
+    minimumSize: const Size.fromHeight(46),
+    foregroundColor: selected ? CampusColors.purple : CampusColors.ink,
+    backgroundColor: selected ? CampusColors.lavenderActive : Colors.white,
+    side: BorderSide(color: selected ? CampusColors.purple : CampusColors.line),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    textStyle: const TextStyle(fontWeight: FontWeight.w700),
+  );
+
+  Widget _applicantTile(
+    BuildContext context,
+    MembershipApplication application,
+  ) {
+    final startsAt = application.interviewBooking?['starts_at'] as String?;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      child: ListTile(
+        dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        leading: const Icon(Icons.person_outline, color: CampusColors.purple),
+        title: Text(application.applicantName),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(application.statusLabel),
+            if (startsAt != null) Text(_localTime(context, startsAt)),
+          ],
+        ),
       ),
-      if (filtered.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            _applications.isEmpty
-                ? 'No applicants yet.'
-                : 'No applicants in this group.',
-          ),
-        ),
-      for (final application in filtered)
-        Builder(
-          builder: (context) {
-            final dayId = application.interviewBooking?['day_id'] as String?;
-            return Card(
-              margin: const EdgeInsets.only(top: 6),
-              child: ListTile(
-                leading: const Icon(Icons.person_outline),
-                title: Text(application.applicantName),
-                subtitle: Text(_applicantDetails(context, application)),
-                trailing: dayId != null
-                    ? IconButton(
-                        tooltip: 'Open selected interview day',
-                        onPressed: _busy ? null : () => _openSchedule(dayId),
-                        icon: const Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 18,
-                        ),
-                      )
-                    : null,
-              ),
-            );
-          },
-        ),
-    ];
+    );
   }
 
   List<Widget> _buildSchedule(BuildContext context) {
     final day = _selectedDay;
     if (day == null) {
-      return [
-        const Text('No interview days yet.'),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : () => _editDay(),
-          icon: const Icon(Icons.add),
-          label: const Text('Create interview day'),
-        ),
-      ];
+      return [const Text('No interview days yet.')];
     }
     final data = _schedule;
     if (data == null) {
-      return [
-        if (!_scheduleBusy)
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _refreshSchedule,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Load schedule'),
-          ),
-      ];
+      return [if (!_scheduleBusy) const Text('Refresh to load the schedule.')];
     }
     final slots = _items(data, 'slots');
-    final proposed = slots
-        .where((slot) => slot['status'] == 'proposed')
-        .toList();
     final published = slots
         .where((slot) => slot['status'] == 'confirmed')
         .length;
-    final unscheduled = slots
-        .where((slot) => slot['status'] == 'unscheduled')
-        .length;
-    final history = slots
-        .where(
-          (slot) => {
-            'attended',
-            'no_show',
-            'cancelled',
-            'expired',
-          }.contains(slot['status']),
-        )
-        .length;
-    final publishableCount = proposed
-        .where((slot) => !_uncheckedDrafts.contains(slot['selection_id']))
-        .length;
-    final visible =
-        slots.where((slot) {
-          final status = slot['status'];
-          return switch (_appointmentFilter) {
-            _AppointmentFilter.all => true,
-            _AppointmentFilter.drafts => status == 'proposed',
-            _AppointmentFilter.published => status == 'confirmed',
-            _AppointmentFilter.needsTime => status == 'unscheduled',
-            _AppointmentFilter.history => {
-              'attended',
-              'no_show',
-              'cancelled',
-              'expired',
-            }.contains(status),
-          };
-        }).toList()..sort((a, b) {
-          final first = a['starts_at'] as String?;
-          final second = b['starts_at'] as String?;
-          if (first == null) return second == null ? 0 : 1;
-          if (second == null) return -1;
-          return DateTime.parse(first).compareTo(DateTime.parse(second));
-        });
+    final visible = slots.toList()
+      ..sort((a, b) {
+        final first = a['starts_at'] as String?;
+        final second = b['starts_at'] as String?;
+        if (first == null) return second == null ? 0 : 1;
+        if (second == null) return -1;
+        return DateTime.parse(first).compareTo(DateTime.parse(second));
+      });
     final cancelled = data['cancelled'] == true;
     final breaks = day['break_minutes'] as int? ?? 0;
     final duration = day['duration_minutes'] as int? ?? 0;
-    final selected = day['selected'] as int? ?? slots.length;
+    final selected = day['selected'] as int? ?? published;
     final capacity = day['capacity'] as int? ?? 0;
-    final filters = <(_AppointmentFilter, String, int)>[
-      (_AppointmentFilter.all, 'All', slots.length),
-      (_AppointmentFilter.drafts, 'Drafts', proposed.length),
-      (_AppointmentFilter.published, 'Published', published),
-      (_AppointmentFilter.needsTime, 'Needs time', unscheduled),
-      (_AppointmentFilter.history, 'History', history),
-    ];
     final children = <Widget>[
+      _SlotMetrics(
+        total: capacity,
+        booked: selected,
+        available:
+            day['available'] as int? ??
+            (capacity - selected).clamp(0, capacity).toInt(),
+      ),
+      const SizedBox(height: 8),
       Text(
-        '$selected of $capacity selected · $duration min interviews · $breaks min break',
+        '$duration min interviews · $breaks min break',
         style: Theme.of(context).textTheme.bodyMedium,
       ),
       const SizedBox(height: 8),
@@ -964,47 +988,14 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
         const CampusFeedback(
           'This interview day is cancelled. Its appointment history remains available.',
           icon: Icons.event_busy_outlined,
-        )
-      else ...[
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final (filter, label, count) in filters)
-              ChoiceChip(
-                label: Text('$label · $count'),
-                selected: _appointmentFilter == filter,
-                onSelected: (_) => setState(() => _appointmentFilter = filter),
-              ),
-          ],
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _busy || _scheduleBusy ? null : _refreshSchedule,
-              icon: const Icon(Icons.auto_awesome_outlined),
-              label: const Text('Generate schedule'),
-            ),
-            FilledButton.icon(
-              onPressed: _busy || _scheduleBusy || proposed.isEmpty
-                  ? null
-                  : () => _publish(proposed),
-              icon: const Icon(Icons.publish_outlined),
-              label: Text('Publish schedule · $publishableCount'),
-            ),
-          ],
-        ),
-      ],
       if (visible.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             slots.isEmpty
-                ? 'No appointments have been selected for this day.'
-                : 'No appointments in this group.',
+                ? 'No bookings yet. Students can book an available slot now.'
+                : 'No appointments to display.',
           ),
         ),
       for (var index = 0; index < visible.length; index++) ...[
@@ -1143,23 +1134,7 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
             if (slot['cancellation_reason'] case final String reason) reason,
           ].join('\n'),
         ),
-        trailing: status == 'proposed'
-            ? Checkbox(
-                value: !_uncheckedDrafts.contains(slot['selection_id']),
-                semanticLabel:
-                    'Include ${slot['applicant_name']} in publication',
-                onChanged: _busy
-                    ? null
-                    : (checked) => setState(() {
-                        final id = slot['selection_id'] as String;
-                        if (checked == true) {
-                          _uncheckedDrafts.remove(id);
-                        } else {
-                          _uncheckedDrafts.add(id);
-                        }
-                      }),
-              )
-            : actions.isNotEmpty
+        trailing: actions.isNotEmpty
             ? PopupMenuButton<String>(
                 tooltip: 'Appointment actions',
                 onSelected: (value) {
@@ -1190,27 +1165,6 @@ class _AdminInterviewDaysScreenState extends State<AdminInterviewDaysScreen> {
       period['end_minute'] as int,
     ).toIso8601String();
     return '${_localTime(context, start)} – ${_localTime(context, end)}';
-  }
-
-  Future<void> _publish(List<JsonObject> proposed) async {
-    final day = _selectedDay;
-    if (day == null) return;
-    final publishable = proposed
-        .where((slot) => !_uncheckedDrafts.contains(slot['selection_id']))
-        .toList();
-    if (publishable.isEmpty) return;
-    await _runAction(
-      (api, token) =>
-          api.publishInterviews(token, widget.club.id, day['id'] as String, [
-            for (final slot in publishable)
-              {
-                'selection_id': slot['selection_id'],
-                'starts_at': slot['starts_at'],
-                'ends_at': slot['ends_at'],
-              },
-          ]),
-    );
-    _uncheckedDrafts.clear();
   }
 
   Future<void> _recordAttendance(JsonObject slot, String status) async {
@@ -1257,9 +1211,6 @@ class _DayForm extends StatefulWidget {
 }
 
 class _DayFormState extends State<_DayForm> {
-  late final _capacity = TextEditingController(
-    text: widget.day?['capacity']?.toString(),
-  );
   late int _duration = widget.day?['duration_minutes'] as int? ?? 20;
   late int _breakMinutes = widget.day?['break_minutes'] as int? ?? 5;
   late DateTime? _date =
@@ -1283,12 +1234,6 @@ class _DayFormState extends State<_DayForm> {
             ),
         ];
   String? _error;
-
-  @override
-  void dispose() {
-    _capacity.dispose();
-    super.dispose();
-  }
 
   DateTime _at(DateTime date, TimeOfDay time) =>
       DateTime(date.year, date.month, date.day, time.hour, time.minute);
@@ -1337,22 +1282,32 @@ class _DayFormState extends State<_DayForm> {
     });
   }
 
-  int get _slots => _periods.fold(0, (total, period) {
-    final length = period.end.difference(period.start).inMinutes;
-    final cycle = _duration + _breakMinutes;
-    return total + (length > 0 ? (length + _breakMinutes) ~/ cycle : 0);
-  });
+  List<({DateTime start, DateTime end})> get _previewSlots {
+    final slots = <({DateTime start, DateTime end})>[];
+    final periods = [..._periods]..sort((a, b) => a.start.compareTo(b.start));
+    DateTime? previousEnd;
+    for (final period in periods) {
+      var start = period.start;
+      if (previousEnd != null &&
+          start.isBefore(previousEnd.add(Duration(minutes: _breakMinutes)))) {
+        start = previousEnd.add(Duration(minutes: _breakMinutes));
+      }
+      while (!start.add(Duration(minutes: _duration)).isAfter(period.end)) {
+        final end = start.add(Duration(minutes: _duration));
+        slots.add((start: start, end: end));
+        previousEnd = end;
+        start = end.add(Duration(minutes: _breakMinutes));
+      }
+    }
+    return slots;
+  }
 
   void _save() {
     final selected = _date;
-    final applicants = int.tryParse(_capacity.text.trim());
-    if (selected == null ||
-        applicants == null ||
-        applicants < 1 ||
-        applicants > 2147483647) {
+    if (selected == null || _previewSlots.isEmpty) {
       setState(
-        () => _error =
-            'Choose a date and enter a positive maximum number of applicants.',
+        () =>
+            _error = 'Choose a date and hours that fit at least one interview.',
       );
       return;
     }
@@ -1366,7 +1321,7 @@ class _DayFormState extends State<_DayForm> {
     for (final period in periods) {
       final start = period.start.difference(base).inMinutes;
       final end = period.end.difference(base).inMinutes;
-      if (start < 0 || end > 1440) {
+      if (start < 0 || end > 2880) {
         setState(
           () => _error = 'These hours cannot be saved together. Use separate interview days for the early and late periods.',
         );
@@ -1385,10 +1340,9 @@ class _DayFormState extends State<_DayForm> {
     Navigator.of(context).pop((
       date: day,
       data: <String, dynamic>{
-        'capacity': applicants,
         'duration_minutes': _duration,
         'break_minutes': _breakMinutes,
-        'periods': setup,
+        if (setup.length == 1) ...setup.single else 'periods': setup,
       },
     ));
   }
@@ -1411,7 +1365,7 @@ class _DayFormState extends State<_DayForm> {
               widget.day == null
                   ? 'Configure interview availability'
                   : 'Update interview availability',
-              'Choose the date, interview periods, duration, break and applicant capacity. Students can select the day after availability is saved.',
+              'Choose the date, available hours, interview duration and break. Capacity and time slots are calculated for you.',
               icon: Icons.event_available_outlined,
             ),
             const SizedBox(height: CampusSpacing.field),
@@ -1433,7 +1387,9 @@ class _DayFormState extends State<_DayForm> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Availability period ${i + 1}',
+                        _periods.length == 1
+                            ? 'Availability window'
+                            : 'Saved availability window ${i + 1}',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 8),
@@ -1445,60 +1401,23 @@ class _DayFormState extends State<_DayForm> {
                             onPressed: () => _pickTime(i, start: true),
                             icon: const Icon(Icons.play_arrow_outlined),
                             label: Text(
-                              'Starts ${_time(i, start: true, labels: labels)}',
+                              'Start time · ${_time(i, start: true, labels: labels)}',
                             ),
                           ),
                           OutlinedButton.icon(
                             onPressed: () => _pickTime(i, start: false),
                             icon: const Icon(Icons.stop_outlined),
                             label: Text(
-                              'Ends ${_time(i, start: false, labels: labels)}',
+                              'End time · ${_time(i, start: false, labels: labels)}',
                             ),
                           ),
                         ],
                       ),
-                      if (i > 0 || widget.day != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton.icon(
-                            onPressed: () =>
-                                setState(() => _periods.removeAt(i)),
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Remove period'),
-                          ),
-                        ),
                     ],
                   ),
                 ),
               ),
             ],
-            if (_date case final date?)
-              ExpansionTile(
-                title: const Text('Additional availability periods'),
-                subtitle: const Text(
-                  'Add a separate time window for this day.',
-                ),
-                children: [
-                  TextButton.icon(
-                    onPressed: _periods.length >= 48
-                        ? null
-                        : () => setState(
-                            () => _periods.add((
-                              start: _at(
-                                date,
-                                const TimeOfDay(hour: 13, minute: 0),
-                              ),
-                              end: _at(
-                                date,
-                                const TimeOfDay(hour: 15, minute: 0),
-                              ),
-                            )),
-                          ),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add period'),
-                  ),
-                ],
-              ),
             const SizedBox(height: CampusSpacing.field),
             DropdownButtonFormField<int>(
               initialValue: _duration,
@@ -1541,18 +1460,23 @@ class _DayFormState extends State<_DayForm> {
               onChanged: (value) => setState(() => _breakMinutes = value!),
             ),
             const SizedBox(height: CampusSpacing.field),
-            TextField(
-              controller: _capacity,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(hintText: 'Maximum applicants'),
-            ),
-            const SizedBox(height: CampusSpacing.field),
             Text(
-              'Maximum from these periods: $_slots appointments',
+              'Capacity · ${_previewSlots.length} applicants',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const Text(
-              'Unscheduled applicants remain visible. Extend availability and generate the schedule again when more time is available.',
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final slot in _previewSlots)
+                  Chip(
+                    label: Text(
+                      '${labels.formatTimeOfDay(TimeOfDay.fromDateTime(slot.start))} – '
+                      '${labels.formatTimeOfDay(TimeOfDay.fromDateTime(slot.end))}',
+                    ),
+                  ),
+              ],
             ),
             if (_error case final error?)
               CampusFeedback(error, icon: Icons.error_outline),

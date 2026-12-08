@@ -72,7 +72,7 @@ void main() {
     await tester.tap(find.text('My Applications'));
     await tester.pumpAndSettle();
     expect(find.text('Interview Required'), findsOneWidget);
-    expect(find.text('Choose Interview Day'), findsOneWidget);
+    expect(find.text('Book Interview'), findsOneWidget);
   });
 
   testWidgets('Admin reviews applications and can open interview management', (
@@ -146,9 +146,9 @@ void main() {
     await tester.tap(manage);
     await tester.pumpAndSettle();
     expect(find.text('Interview management'), findsOneWidget);
-    await tester.tap(find.byTooltip('Interview day actions'));
-    await tester.pumpAndSettle();
-    expect(find.text('Create day'), findsOneWidget);
+    expect(find.text('Add interview day'), findsOneWidget);
+    expect(find.text('Generate Schedule'), findsNothing);
+    expect(find.text('Publish Schedule'), findsNothing);
   });
 
   testWidgets(
