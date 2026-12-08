@@ -1,9 +1,9 @@
 # CampusConnect - SET312 final testing evidence
 
 **Current candidate:** `2441323d49f6bf481e12e8651558e8784b8e88c1` (implementation commit).
-**Current release decision:** **HOLD for Android/Product Owner acceptance**.
+**Current acceptance status:** The Product Owner reports manual verification of the final candidate's specified interview workflows. That scoped evidence does not establish full-app sign-off.
 
-This current update records the final direct-booking candidate, the separately authorized personal migration, and evidence required for academic Android acceptance. Earlier candidate hashes and test counts below remain historical records for the build named in those sections.
+This update records the final direct-booking candidate, the separately authorized personal migration, scoped Product Owner manual results, and remaining evidence limits. Earlier candidate hashes and test counts below remain historical records for the build named in those sections. Secure cold startup and saved-account switching were manually verified on the previous candidate only. Post-interview attendance recording remains automated-only evidence.
 
 ## Final candidate and migration update - 2026-12-08
 
@@ -24,7 +24,7 @@ This current update records the final direct-booking candidate, the separately a
 **Verification date:** 2026-12-08\
 **Candidate source:** `b18e7ebf98eb6fe8ba747030b77f3453b8c6f730`\
 **Branch:** `feat/uat-final-improvements`\
-**Release decision:** **HOLD for Android/Product Owner acceptance**
+**Acceptance scope:** The Product Owner reports manual verification for the interview flows listed in the acceptance matrix. Full-app Product Owner sign-off remains separate.
 
 This package records final automated verification for the corrected candidate and the evidence still needed for academic Android acceptance. `PASS` in the Story matrix means the listed automated acceptance evidence passed. It does not mean that the APK was installed, run or accepted on Android.
 
@@ -44,10 +44,10 @@ This package records final automated verification for the corrected candidate an
 | Layer | Command / target | Result | Limits |
 |---|---|---|---|
 | Backend unit, integration and BDD | `python -m pytest -q`; disposable PostgreSQL 18 on `127.0.0.1:55492`, database `campusconnect_auth_test` | **264 passed** in 260.53 seconds | One `PytestCacheWarning`: the sandbox denied writing `.pytest_cache`; application tests passed. |
-| Flutter unit and widget regression | Full `flutter test --no-pub` suite | **93 passed** | Runs in Flutter's test harness with mocked transports; it is not an APK runtime test. |
+| Flutter unit and widget regression | Final full suite reported for the candidate | **94 passed** | Runs in Flutter's test harness with mocked transports; it is not an APK runtime test. The included `flutter-regression.log` records the earlier 93-test run. |
 | Flutter analyzer | `flutter analyze` | **No issues found** | Candidate source unchanged. |
 | Dart formatting | `dart format --output=none --set-exit-if-changed lib test` | **57 files, 0 changed** | Read-only formatting check. |
-| Android integration | `mobile/integration_test/` suites | **BLOCKED / NOT RUN** | No ADB device; current free RAM is below the prior measured AVD demand. |
+| Automated Android integration | `mobile/integration_test/` suites | **NOT RUN** | The scoped manual interview results are recorded separately; this does not claim that the automated on-device integration suite ran. |
 
 The four raw outputs are included beside this document: `backend-regression.log`, `flutter-regression.log`, `flutter-analyzer.log`, and `dart-format.log`.
 

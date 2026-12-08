@@ -23,6 +23,23 @@ New direct-booking acceptance coverage is recorded under CAMP-28–36 below. Ori
 
 - Private database details omitted from this publication.
 
+## Product Owner manual verification — 2026-12-08
+
+Results below are based on the Product Owner's reported manual checks. They apply only to the named behaviors and do not establish a full Android or release sign-off.
+
+| CAMP scope | Behavior | Result | Coverage limit |
+|---|---|---|---|
+| CAMP-28, CAMP-30 | Automatic interview slot generation and administrator schedule synchronization | Verified manually | No screenshot is included in this evidence update. |
+| CAMP-29, CAMP-31 | Direct student booking and protection of a booked slot when accessed from another account | Verified manually | This manual check does not replace the automated concurrency regression. |
+| CAMP-36 | Interview calendar integration | Verified manually | Limited to the reported booking flow. |
+| CAMP-33, CAMP-34, CAMP-36 | Interview cancellation, cancellation notification with visible reason, and cancelled-slot reavailability | Verified manually | No broader notification acceptance is implied. |
+| CAMP-28, CAMP-30 | Updated administrator interview interface | Verified manually | No screenshot is included in this evidence update. |
+| CAMP-35 | UI prevention of recording attendance too early | Verified manually | This verifies the UI guard only. |
+| CAMP-35 | Recording attendance after an interview | Automated evidence only | No manual attendance-recording result is claimed. |
+| CAMP-47 | Secure cold startup and saved-account switching | Verified manually on previous candidate only | Not repeated on the final candidate. |
+
+The 2026-12-07 Story matrix below is a dated snapshot. For the interview behaviors listed above, use this 2026-12-08 scoped record as the newer evidence; unrelated blocked Stories remain unchanged.
+
 ## Corrections and root cause
 
 ### Secure cold startup
