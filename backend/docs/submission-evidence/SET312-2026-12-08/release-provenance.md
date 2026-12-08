@@ -14,7 +14,7 @@
 
 ## Regression and personal data
 
-- Backend: 264 passed on disposable PostgreSQL 18, port 55492; one upstream Starlette/httpx deprecation warning.
+- Backend: 264 passed in the final sequential run on disposable PostgreSQL 18, port 55492. One `PytestCacheWarning` reports sandbox denial writing `.pytest_cache`; no test failed.
 - Flutter: 93 passed in the full sequential suite.
 - Analyzer: no issues found. Formatter: 57 files checked; zero changes.
 - Private database details omitted from this publication.
@@ -28,4 +28,4 @@
 - ADB had no attached device. The 2 GiB AVD remains stopped because a prior boot used about 4.2 GiB of host RAM and current available RAM is lower than that demand. The launcher resource gate is unchanged.
 - Current launcher path: `[local path omitted]; existing desktop shortcut: `[local path omitted]
 - The immediately previous launcher is preserved at `[local path omitted] Earlier rollback directory `[local path omitted] and the bundled V6/V7 rollback files remain preserved.
-- The 38 Stories remain blocked for Product Owner Android acceptance. Jira and GitHub were not accessed or modified.
+- The final per-Story matrix records 25 PASS with automated acceptance evidence and 13 BLOCKED pending targeted manual/runtime evidence; no Story received Android runtime acceptance. All 11 deferred Stories remain deferred. Jira and GitHub were not accessed or modified.
