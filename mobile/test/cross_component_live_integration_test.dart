@@ -9,7 +9,9 @@ import 'package:campusconnect/features/events/presentation/student_event_details
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _liveBackendUrl = String.fromEnvironment('CAMPUSCONNECT_LIVE_BACKEND_URL');
+const _liveBackendUrl = String.fromEnvironment(
+  'CAMPUSCONNECT_LIVE_BACKEND_URL',
+);
 const _bridgeHost = String.fromEnvironment(
   'CAMPUSCONNECT_LIVE_BRIDGE_HOST',
   defaultValue: '127.0.0.1',
@@ -93,10 +95,6 @@ _registerStudentSession(CampusApi api, String label) async {
 }
 
 void main() {
-  final skipReason = _liveBackendUrl.isEmpty
-      ? 'Set CAMPUSCONNECT_LIVE_BACKEND_URL to run live cross-component tests.'
-      : null;
-
   test('live Flutter CampusApi and StudentSession execute all 5 workflows '
       'against FastAPI and PostgreSQL', () async {
     expect(_affairsEmail, isNotEmpty, reason: 'Set ACCEPTANCE_AFFAIRS_EMAIL.');
@@ -193,7 +191,7 @@ void main() {
         (token) => api.saveClubRequest(token, {
           'name': clubName,
           'description': 'End-to-end live integration test club',
-          'category': 'Science',
+          'category': 'Tech',
         }),
       );
       final pendingClubs = await affairsSession.authenticated(
@@ -218,7 +216,7 @@ void main() {
       await creator.session.authenticated(
         (token) => api.updateManagedClub(token, managedClub.id, {
           'description': 'Updated through live Flutter CampusApi',
-          'category': 'Science',
+          'category': 'Tech',
         }),
       );
 
@@ -249,7 +247,7 @@ void main() {
       expect(approved.isPublished, isTrue);
 
       final discovered = await studentB.session.authenticated(
-        (token) => api.clubs(token, search: clubName, category: 'Science'),
+        (token) => api.clubs(token, search: clubName, category: 'Tech'),
       );
       expect(discovered.clubs.single.id, managedClub.id);
       final details = await studentB.session.authenticated(
@@ -276,12 +274,10 @@ void main() {
       await studentB.session.authenticated(
         (token) => api.cancelReservation(token, draft.id),
       );
-      final cAfter = (await studentC.session.authenticated(
-        api.myReservations,
-      )).singleWhere((item) => item.event.id == draft.id);
-      final dAfter = (await studentD.session.authenticated(
-        api.myReservations,
-      )).singleWhere((item) => item.event.id == draft.id);
+      final cAfter = (await studentC.session.authenticated(api.myReservations))
+          .singleWhere((item) => item.event.id == draft.id);
+      final dAfter = (await studentD.session.authenticated(api.myReservations))
+          .singleWhere((item) => item.event.id == draft.id);
       expect(cAfter.status, ReservationStatus.confirmed);
       expect(cAfter.waitlistPosition, isNull);
       expect(dAfter.status, ReservationStatus.waitlisted);
@@ -329,26 +325,32 @@ void main() {
         (studentViewBefore['days'] as List).map((d) => (d as JsonObject)['id']),
         contains(dayId),
       );
+      final availableDay = (studentViewBefore['days'] as List)
+          .cast<JsonObject>()
+          .singleWhere((day) => day['id'] == dayId);
+      final selectedSlot = (availableDay['slots'] as List)
+          .cast<JsonObject>()
+          .singleWhere((slot) => slot['status'] == 'available');
       await studentB.session.authenticated(
-        (token) => api.selectInterviewDay(token, bApp.id, dayId),
+        (token) => api.bookInterviewSlot(
+          token,
+          bApp.id,
+          dayId,
+          selectedSlot['starts_at'] as String,
+        ),
       );
 
       final schedule = await creator.session.authenticated(
         (token) => api.interviewSchedule(token, managedClub.id, dayId),
       );
       final slot = (schedule['slots'] as List).single as JsonObject;
-      expect(slot['status'], 'proposed');
-
-      await creator.session.authenticated(
-        (token) => api.publishInterviews(token, managedClub.id, dayId, [
-          {
-            'selection_id': slot['selection_id'],
-            'starts_at': slot['starts_at'],
-            'ends_at': slot['ends_at'],
-          },
-        ]),
+      expect(slot['status'], 'confirmed');
+      expect(
+        DateTime.parse(
+          slot['starts_at'] as String,
+        ).isAtSameMomentAs(DateTime.parse(selectedSlot['starts_at'] as String)),
+        isTrue,
       );
-
       final appts = await studentB.session.authenticated(
         api.interviewAppointments,
       );
@@ -365,8 +367,12 @@ void main() {
         'selection_id': slot['selection_id'],
       };
       final preview = await creator.session.authenticated(
-        (token) =>
-            api.previewInterviewCancellation(token, managedClub.id, dayId, target),
+        (token) => api.previewInterviewCancellation(
+          token,
+          managedClub.id,
+          dayId,
+          target,
+        ),
       );
       await creator.session.authenticated(
         (token) => api.cancelInterview(
@@ -386,7 +392,7 @@ void main() {
       expect(cancelled['status'], 'cancelled');
       expect(cancelled['cancellation_reason'], 'Live E2E reschedule');
     }, _DirectIoHttpOverrides());
-  }, skip: skipReason);
+  }, skip: _liveBackendUrl.isEmpty);
 
   testWidgets(
     'live MyEventsScreen and StudentEventDetailsScreen display real promoted '
@@ -399,6 +405,7 @@ void main() {
         late StudentSession studentASession;
         late StudentSession studentBSession;
         late String eventTitle;
+        late DateTime eventStartsAt;
 
         await tester.runAsync(() async {
           affairsSession = StudentSession(
@@ -414,8 +421,14 @@ void main() {
             api,
             'ui-creator',
           )).session;
-          studentASession = (await _registerStudentSession(api, 'ui-a')).session;
-          studentBSession = (await _registerStudentSession(api, 'ui-b')).session;
+          studentASession = (await _registerStudentSession(
+            api,
+            'ui-a',
+          )).session;
+          studentBSession = (await _registerStudentSession(
+            api,
+            'ui-b',
+          )).session;
 
           final stamp = DateTime.now().microsecondsSinceEpoch;
           final clubName = 'UI Live Club $stamp';
@@ -437,6 +450,7 @@ void main() {
           final clubId = managed.singleWhere((c) => c.name == clubName).id;
 
           eventTitle = 'UI Live Promotion $stamp';
+          eventStartsAt = DateTime.now().toUtc().add(const Duration(days: 8));
           final draft = await creatorSession.authenticated(
             (token) => api.createDraftEvent(
               token: token,
@@ -444,7 +458,7 @@ void main() {
               title: eventTitle,
               description: 'Live UI promotion verification',
               venue: 'Gallery 1',
-              startsAt: DateTime.now().toUtc().add(const Duration(days: 8)),
+              startsAt: eventStartsAt,
               seatCapacity: 1,
             ),
           );
@@ -465,6 +479,15 @@ void main() {
           await studentASession.authenticated(
             (token) => api.cancelReservation(token, draft.id),
           );
+          final reservations = await studentBSession.authenticated(
+            api.myReservations,
+          );
+          expect(
+            reservations
+                .singleWhere((item) => item.event.title == eventTitle)
+                .status,
+            ReservationStatus.confirmed,
+          );
         });
 
         addTearDown(() {
@@ -480,27 +503,59 @@ void main() {
             child: const MaterialApp(home: MyEventsScreen()),
           ),
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 500)),
-        );
+        await tester.pump(const Duration(seconds: 13));
         await tester.pump();
+
+        final refresh = tester
+            .widgetList<IconButton>(find.byType(IconButton))
+            .singleWhere((button) => button.tooltip == 'Refresh calendar');
+        expect(refresh.onPressed, isNotNull);
+        await tester.runAsync(() async {
+          refresh.onPressed!.call();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
+        await tester.pump();
+
+        final eventDate = eventStartsAt.toLocal();
+        final today = DateTime.now();
+        if (eventDate.year != today.year || eventDate.month != today.month) {
+          await tester.tap(find.byTooltip('Next month'));
+          await tester.pump();
+        }
+        final eventDateKey =
+            'calendar-day-${eventDate.year.toString().padLeft(4, '0')}-'
+            '${eventDate.month.toString().padLeft(2, '0')}-'
+            '${eventDate.day.toString().padLeft(2, '0')}';
+        final eventDateCell = find.byKey(ValueKey(eventDateKey));
+        await tester.ensureVisible(eventDateCell);
+        await tester.tap(eventDateCell);
+        await tester.pump();
+        final dateLabel = MaterialLocalizations.of(
+          tester.element(find.byType(MyEventsScreen)),
+        ).formatFullDate(eventDate);
+        expect(find.text(dateLabel), findsOneWidget);
 
         expect(find.text(eventTitle), findsOneWidget);
         expect(find.textContaining('Confirmed'), findsOneWidget);
 
         await tester.tap(find.text(eventTitle));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 500)),
-        );
+        await tester.pump(const Duration(seconds: 13));
         await tester.pump();
-
+        final detailRefresh = tester
+            .widgetList<IconButton>(find.byType(IconButton))
+            .singleWhere((button) => button.tooltip == 'Refresh reservation');
+        expect(detailRefresh.onPressed, isNotNull);
+        await tester.runAsync(() async {
+          detailRefresh.onPressed!.call();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
+        await tester.pump();
         expect(find.byType(StudentEventDetailsScreen), findsOneWidget);
         expect(find.text('Confirmed'), findsOneWidget);
         expect(find.text('Cancel reservation'), findsOneWidget);
       }, _DirectIoHttpOverrides());
     },
-    skip: skipReason,
+    skip: _liveBackendUrl.isEmpty,
   );
 }

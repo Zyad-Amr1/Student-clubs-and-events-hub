@@ -130,7 +130,7 @@ def _create_approved_club_via_api(
         json={
             "name": name,
             "description": f"Cross-workflow club {name}",
-            "category": "Technology",
+            "category": "Tech",
         },
     )
     assert req.status_code == 201, req.text
@@ -413,7 +413,7 @@ def revoke_old_admin_and_approve_new_head(e2e_client, bdd_context):
 
 
 @then(
-    "the former admin loses all club management endpoints while the new head schedules and publishes the interview"
+    "the former admin loses all club management endpoints while the new head sees the confirmed booking"
 )
 def verify_revoked_admin_and_new_head_interview_flow(e2e_client, bdd_context):
     club_id = bdd_context["club_id"]
@@ -446,10 +446,20 @@ def verify_revoked_admin_and_new_head_interview_flow(e2e_client, bdd_context):
     assert day_res.status_code == 200, day_res.text
     day_id = day_res.json()["id"]
 
+    available = e2e_client.get(
+        f"/api/v1/me/applications/{app_id}/interview", headers=applicant
+    )
+    assert available.status_code == 200, available.text
+    available_day = next(
+        day for day in available.json()["days"] if day["id"] == day_id
+    )
+    selected_slot = next(
+        slot for slot in available_day["slots"] if slot["status"] == "available"
+    )
     select = e2e_client.put(
         f"/api/v1/me/applications/{app_id}/interview",
         headers=applicant,
-        json={"day_id": day_id},
+        json={"day_id": day_id, "starts_at": selected_slot["starts_at"]},
     )
     assert select.status_code == 200, select.text
 
@@ -459,22 +469,10 @@ def verify_revoked_admin_and_new_head_interview_flow(e2e_client, bdd_context):
     )
     assert sched.status_code == 200, sched.text
     slot = sched.json()["slots"][0]
-    assert slot["status"] == "proposed"
-
-    pub = e2e_client.post(
-        f"/api/v1/club-admin/clubs/{club_id}/interview-days/{day_id}/schedule",
-        headers=replacement,
-        json={
-            "appointments": [
-                {
-                    "selection_id": slot["selection_id"],
-                    "starts_at": slot["starts_at"],
-                    "ends_at": slot["ends_at"],
-                }
-            ]
-        },
-    )
-    assert pub.status_code == 204, pub.text
+    assert slot["status"] == "confirmed"
+    assert datetime.fromisoformat(
+        slot["starts_at"]
+    ) == datetime.fromisoformat(selected_slot["starts_at"])
 
     appts = e2e_client.get("/api/v1/me/interview-appointments", headers=applicant)
     assert appts.status_code == 200

@@ -1,6 +1,6 @@
 ﻿from datetime import datetime, timedelta, timezone
-import jwt
-import pytest
+
+from sqlalchemy import text
 
 from test_event_creation import (
     draft_client,
@@ -13,7 +13,6 @@ from test_event_reservations import (
     add_student,
     post_reservation,
     published_event,
-    reservations_for,
 )
 
 
@@ -36,7 +35,7 @@ def test_tampered_and_malformed_tokens_rejected_across_protected_routes(
         res_reserve = post_reservation(draft_client, event_id, bad_headers)
         assert res_reserve.status_code == 401
 
-        res_list = draft_client.get("/api/v1/student/reservations", headers=bad_headers)
+        res_list = draft_client.get("/api/v1/me/reservations", headers=bad_headers)
         assert res_list.status_code == 401
 
         res_admin = draft_client.get(
@@ -50,19 +49,21 @@ def test_cross_club_admin_cannot_manage_other_club_interviews(
     draft_client, draft_test_engine, scenario, synthetic_test_password_hash
 ):
     target_club_id = scenario["ids"]["club"]
-    _, other_admin_headers = add_student(
+    other_admin_id, other_admin_headers = add_student(
         draft_client, draft_test_engine, synthetic_test_password_hash, "other-club-admin"
     )
 
-    # Create a second club owned/administered by other_admin
-    other_club_res = draft_client.post(
-        "/api/v1/clubs",
-        headers=other_admin_headers,
-        json={"name": "Cross Isolation Club", "description": "Testing RBAC isolation"},
+    other_club_id = scenario["ids"]["other"]
+    grant_admin(draft_test_engine, target_club_id, scenario["ids"]["owner"])
+    grant_admin(draft_test_engine, other_club_id, other_admin_id)
+
+    managed = draft_client.get(
+        "/api/v1/auth/club-admin/clubs", headers=other_admin_headers
     )
-    if other_club_res.status_code == 201:
-        other_club_id = other_club_res.json()["id"]
-        grant_admin(draft_test_engine, other_club_id, other_club_res.json().get("owner_id", scenario["ids"]["student"]))
+    assert managed.status_code == 200, managed.text
+    managed_ids = {club["id"] for club in managed.json()["clubs"]}
+    assert str(other_club_id) in managed_ids
+    assert str(target_club_id) not in managed_ids
 
     future_date = (datetime.now(timezone.utc).date() + timedelta(days=5)).isoformat()
     payload = {
@@ -87,11 +88,10 @@ def test_student_can_rebook_after_cancelling_confirmed_reservation(
 
     first_booking = post_reservation(draft_client, event_id, student_headers)
     assert first_booking.status_code == 201
-    reservation_id = first_booking.json()["id"]
     assert first_booking.json()["status"] == "confirmed"
 
     cancel_res = draft_client.delete(
-        f"/api/v1/student/reservations/{reservation_id}",
+        f"/api/v1/events/{event_id}/reservations",
         headers=student_headers,
     )
     assert cancel_res.status_code in (200, 204)
@@ -106,11 +106,10 @@ def test_chained_fifo_waitlist_promotions_preserve_exact_order(
     draft_client, draft_test_engine, scenario, published_event, synthetic_test_password_hash
 ):
     event_id = published_event["id"]
-    # Set event capacity to 1 via DB or admin endpoint if capacity > 1
-    from sqlalchemy import text
+    # The reservation contract uses seat_capacity.
     with draft_test_engine.begin() as conn:
         conn.execute(
-            text("UPDATE events SET capacity = 1 WHERE id = :eid"),
+            text("UPDATE events SET seat_capacity = 1 WHERE id = :eid"),
             {"eid": event_id},
         )
 
@@ -130,20 +129,24 @@ def test_chained_fifo_waitlist_promotions_preserve_exact_order(
     assert r4["status"] == "waitlisted" and r4["waitlist_position"] == 3
 
     # Cancel first confirmed attendee -> s2 must be promoted
-    del1 = draft_client.delete(f"/api/v1/student/reservations/{r1['id']}", headers=s1_headers)
+    del1 = draft_client.delete(
+        f"/api/v1/events/{event_id}/reservations", headers=s1_headers
+    )
     assert del1.status_code in (200, 204)
 
     # Cancel newly promoted s2 -> s3 must be promoted next
-    del2 = draft_client.delete(f"/api/v1/student/reservations/{r2['id']}", headers=s2_headers)
+    del2 = draft_client.delete(
+        f"/api/v1/events/{event_id}/reservations", headers=s2_headers
+    )
     assert del2.status_code in (200, 204)
 
-    s3_list = draft_client.get("/api/v1/student/reservations", headers=s3_headers).json()
-    s3_entry = next(item for item in s3_list if item["id"] == r3["id"])
+    s3_list = draft_client.get("/api/v1/me/reservations", headers=s3_headers).json()["reservations"]
+    s3_entry = next(item for item in s3_list if item["event_id"] == event_id)
     assert s3_entry["status"] == "confirmed"
     assert s3_entry["waitlist_position"] is None
 
-    s4_list = draft_client.get("/api/v1/student/reservations", headers=s4_headers).json()
-    s4_entry = next(item for item in s4_list if item["id"] == r4["id"])
+    s4_list = draft_client.get("/api/v1/me/reservations", headers=s4_headers).json()["reservations"]
+    s4_entry = next(item for item in s4_list if item["event_id"] == event_id)
     assert s4_entry["status"] == "waitlisted"
     assert s4_entry["waitlist_position"] == 1
 

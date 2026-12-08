@@ -15,7 +15,7 @@ Feature: Cross-workflow CampusConnect integration
   Scenario: Club head revocation and replacement preserves membership applications and interview scheduling
     Given an approved club with a pending interview-required membership application
     When Student Affairs revokes the original Club Admin and approves a new Club Head applicant
-    Then the former admin loses all club management endpoints while the new head schedules and publishes the interview
+    Then the former admin loses all club management endpoints while the new head sees the confirmed booking
 
   Scenario: Deactivated waitlisted student is skipped during FIFO waitlist promotion
     Given a published one-seat event with one confirmed student and two waitlisted students

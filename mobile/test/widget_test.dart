@@ -621,8 +621,6 @@ void main() {
     await tester.pumpWidget(_app(_MockTransport(), _MemoryStore()));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('open-auth')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('auth-email')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('auth-toggle')));
