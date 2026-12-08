@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-08",
+  "result": "INCOMPLETE",
+  "booking_verified": false,
+  "details": {
+    "disposable_database": "PostgreSQL 18, port 55492, campusconnect_auth_test",
+    "database_start_state": "empty",
+    "schema_and_synthetic_rows": "created for this attempt, then downgraded and removed",
+    "post_cleanup_table_list": [],
+    "configured_api_port": 55692,
+    "port_status": "already serving an API; the synthetic Uvicorn process did not own the service reached by the probe",
+    "health_probe": 200,
+    "synthetic_login": 401,
+    "booking_requests_sent": 0,
+    "reason": "The synthetic account could not authenticate against the existing service, so the attempt stopped before booking."
+  },
+  "data_safety": {
+    "personal_database_migration_or_write": false,
+    "existing_api_login_lookup_possible": true,
+    "failed_login_commits_session": false,
+    "possible_process_local_throttle_change": true,
+    "throttle_was_cleared_or_retried": false
+  },
+  "android": {
+    "apk_installed": false,
+    "screenshots_captured": false,
+    "runtime_acceptance": false
+  },
+  "interpretation": "This attempt is not a booking pass. Automated backend and Flutter regression results are recorded separately."
+}
