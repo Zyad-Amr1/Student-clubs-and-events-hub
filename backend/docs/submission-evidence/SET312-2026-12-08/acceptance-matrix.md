@@ -38,6 +38,17 @@ Results below are based on the Product Owner's reported manual checks. They appl
 | CAMP-35 | Recording attendance after an interview | Automated evidence only | No manual attendance-recording result is claimed. |
 | CAMP-47 | Secure cold startup and saved-account switching | Verified manually on previous candidate only | Not repeated on the final candidate. |
 
+## Team integration follow-up — 2026-12-08
+
+The frozen implementation candidate's original automated evidence remains **264 backend + 94 Flutter = 358 passed**. The following results are separate checks after integrating the team QA contributions; they do not replace or inflate the original candidate's run counts.
+
+- Backend: **277 passed, 1 strict xfail**. The xfail is the contributed expectation that changing a password revokes other active sessions. Current behavior revokes sessions individually through logout; that expectation remains an uncovered security requirement.
+- Flutter: **96 passed, 2 skipped** in the full suite. The two live-backend tests were then run against a disposable local API/database and both passed.
+- Flutter analyzer: clean. Alembic verified `0019_interview_slot_unique (head)` with no pending operations; migration upgrade/downgrade compatibility was exercised by the backend test fixture.
+- These results are local. They do not establish that GitHub Actions passed on the integrated branch.
+
+The team integration branch preserves the original test commit authors and merge history. Compatibility updates are recorded in `HANDOFF.md`; no product or Docker code was changed.
+
 The 2026-12-07 Story matrix below is a dated snapshot. For the interview behaviors listed above, use this 2026-12-08 scoped record as the newer evidence; unrelated blocked Stories remain unchanged.
 
 ## Corrections and root cause
