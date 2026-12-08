@@ -19,9 +19,9 @@ New direct-booking acceptance coverage is recorded under CAMP-28–36 below. Ori
 
 ## Decision
 
-The 2026-12-08 Product Owner booking change is implemented and the final backend and Flutter regression suites pass. Android acceptance is **BLOCKED**: read-only AVD attempts at 768 MiB and 512 MiB crossed the 3 GiB host free-RAM floor and were stopped. The exact APK was not installed, no Android screenshots were captured, and no on-device booking acceptance is claimed. The live HTTP attempt did not reach booking: port 55692 was already occupied, and a synthetic login request to that existing API returned 401. The failed login created no session or database write; the request may have updated an in-memory rate-limit counter. No booking request was sent. The prior candidate's cold-start, visible saved-account preservation and account-switching flows were manually accepted; this implementation preserves those paths and targeted regressions pass. No personal app data was cleared, overwritten or migrated.
+- Private database details omitted from this publication.
 
-No Jira or GitHub access or changes were made. All 11 deferred Stories remain deferred. The Product Owner retains release approval and performs any Jira transitions manually.
+- Private database details omitted from this publication.
 
 ## Corrections and root cause
 

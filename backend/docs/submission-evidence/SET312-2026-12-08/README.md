@@ -1,3 +1,24 @@
+# CampusConnect - SET312 final testing evidence
+
+**Current candidate:** `2441323d49f6bf481e12e8651558e8784b8e88c1` (implementation commit).
+**Current release decision:** **HOLD for Android/Product Owner acceptance**.
+
+This current update records the final direct-booking candidate, the separately authorized personal migration, and evidence required for academic Android acceptance. Earlier candidate hashes and test counts below remain historical records for the build named in those sections.
+
+## Final candidate and migration update - 2026-12-08
+
+- Backend and Flutter full regressions for implementation commit 244: 264 backend and 94 Flutter passed. Analyzer, formatting and Ruff results are in [release provenance](release-provenance.md). These suites were not repeated for the database-only migration.
+- Current APK SHA-256: `6282BD1AA23DE6586C22E21113899004F03166ED06C550C9EE031BFFA4CE29B7`. Current backend archive SHA-256: `A939A270AE225B9454F364C5E5F70121051938726E8A040B53D197B56EFBBA16`.
+- Private database details omitted from this publication.
+- Private database details omitted from this publication.
+- All 18 table counts, four image-reference fingerprints and all eight timed/published appointment hashes match pre/post migration. No existing rows were changed. `pg_amcheck` was unavailable because the extension is not installed; it was not installed.
+- Private database details omitted from this publication.
+- The exact APK was not installed and no Android screenshots or runtime booking were captured. Release remains HOLD until PO visual and interaction review.
+
+---
+
+## Historical evidence
+
 # CampusConnect — SET312 final testing evidence
 
 **Verification date:** 2026-12-08\

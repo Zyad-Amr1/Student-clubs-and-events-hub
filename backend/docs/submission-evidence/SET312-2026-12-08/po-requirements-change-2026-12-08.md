@@ -33,3 +33,7 @@ The current Story acceptance matrix is [acceptance-matrix.md](acceptance-matrix.
 - Private database details omitted from this publication.
 
 No unrelated redesign or feature is included. Feature work returns to **FROZEN** after implementation, regression evidence, and handoff are recorded. Release remains **HOLD** until migration disposition, Android runtime acceptance/screenshots, and Product Owner release approval are complete.
+
+## Subsequent Product Owner database authorization
+
+- Private database details omitted from this publication.
