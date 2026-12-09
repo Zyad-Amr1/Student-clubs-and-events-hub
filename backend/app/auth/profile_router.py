@@ -3,14 +3,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import AuthenticatedIdentity, current_identity, require_roles
 from app.auth.passwords import PasswordHashCapacityError, hash_password, verify_password
 from app.auth.schemas import AccountCreationInput, AuthenticatedUser
+from app.auth.tokens import utcnow
 from app.database import get_db
 from app.images import MAX_IMAGE_BASE64, normalized_image
+from app.models.auth_session import AuthSession
 from app.models.user import AccountType, User
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Account management"])
@@ -113,6 +115,17 @@ def change_password(
         if not verify_password(data.current_password, user.password_hash):
             raise HTTPException(400, "Current password is incorrect.")
         user.password_hash = hash_password(data.new_password)
+        now = utcnow()
+        db.execute(
+            update(AuthSession)
+            .where(
+                AuthSession.user_id == user.id,
+                AuthSession.id != identity.session.id,
+                AuthSession.revoked_at.is_(None),
+                AuthSession.expires_at > now,
+            )
+            .values(revoked_at=now)
+        )
     except PasswordHashCapacityError:
         raise HTTPException(
             503, "Authentication temporarily unavailable", headers={"Retry-After": "1"}

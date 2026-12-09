@@ -55,23 +55,18 @@ def _create_club_direct(engine, name: str) -> Club:
 
 
 class TestAuthSessionSecurityAndIsolation:
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Current auth sessions are revoked individually through logout.",
-    )
     def test_password_change_revokes_other_active_sessions(self, auth_client, migrated_engine):
-        """
-        Security Regression: Changing a user's password must invalidate pre-existing
-        active sessions on other devices/tokens so stolen tokens cannot persist.
-        """
-        email = f"sec_{uuid4().hex[:8]}@campus.edu"
+        """Keep the current session, revoke this user's other sessions, and isolate accounts."""
+        email = f"password_change_{uuid4().hex[:8]}@campus.edu"
+        unrelated_email = f"unrelated_{uuid4().hex[:8]}@campus.edu"
         old_pw = "OldStrongPass123!"
         new_pw = "NewStrongPass456!"
         _create_user_direct(migrated_engine, email, old_pw)
+        _create_user_direct(migrated_engine, unrelated_email, old_pw)
 
-        token_device_a = _login(auth_client, email, old_pw)
-        token_device_b = _login(auth_client, email, old_pw)
-
+        token_current = _login(auth_client, email, old_pw)
+        token_other_device = _login(auth_client, email, old_pw)
+        token_unrelated = _login(auth_client, unrelated_email, old_pw)
         change_res = auth_client.post(
             "/api/v1/auth/me/password",
             json={
@@ -79,16 +74,25 @@ class TestAuthSessionSecurityAndIsolation:
                 "new_password": new_pw,
                 "confirm_password": new_pw,
             },
-            headers={"Authorization": f"Bearer {token_device_a}"},
+            headers={"Authorization": f"Bearer {token_current}"},
         )
         assert change_res.status_code == 204, change_res.text
 
-        # Pre-existing session on Device B must no longer be accepted
-        me_res = auth_client.get(
+        current_res = auth_client.get(
             "/api/v1/auth/me",
-            headers={"Authorization": f"Bearer {token_device_b}"},
+            headers={"Authorization": f"Bearer {token_current}"},
         )
-        assert me_res.status_code == 401
+        other_device_res = auth_client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token_other_device}"},
+        )
+        unrelated_res = auth_client.get(
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {token_unrelated}"},
+        )
+        assert current_res.status_code == 200
+        assert other_device_res.status_code == 401
+        assert unrelated_res.status_code == 200
 
     def test_deactivated_user_session_rejected_immediately(self, auth_client, migrated_engine):
         """Account isolation: Deactivating an account immediately blocks active JWTs."""
