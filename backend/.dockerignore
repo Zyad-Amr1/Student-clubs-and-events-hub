@@ -1,0 +1,16 @@
+# Only files required to run the backend or apply migrations enter the build.
+**
+!Dockerfile
+!requirements.txt
+!alembic.ini
+!app/
+!app/**
+!migrations/
+!migrations/**
+
+**/.env
+**/.env.*
+**/__pycache__/
+**/*.py[cod]
+**/*.pem
+**/*.key

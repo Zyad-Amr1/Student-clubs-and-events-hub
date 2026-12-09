@@ -591,3 +591,62 @@ same Flutter sign-in screen as Students.
   club-scoped administrator grant and preserves the Student account. Rejection
   preserves the request and reopens applications when the club is active and
   no Head is assigned.
+
+
+## Run with Docker Compose
+
+Use Docker Engine with Linux containers and the current Docker Compose plugin.
+Run the commands below from the repository root in PowerShell. Use a fresh shell
+without exported `POSTGRES_PASSWORD`, `JWT_SECRET_KEY`, or `BACKEND_PORT` values,
+since shell settings take precedence over the Compose environment file.
+
+```powershell
+docker version
+docker compose version
+```
+
+On first setup, generate a root `.env` from the template using two independent
+random values. Hex encoding is safe to interpolate into a connection URL.
+
+```powershell
+if (Test-Path -LiteralPath .env) { throw 'Root .env already exists' }
+$dbPassword = python -c "import secrets; print(secrets.token_hex(32))"
+$jwtSecret = python -c "import secrets; print(secrets.token_hex(32))"
+if ($dbPassword -notmatch '^[0-9a-f]{64}$' -or $jwtSecret -notmatch '^[0-9a-f]{64}$') {
+    throw 'Could not generate Compose credentials'
+}
+(Get-Content -LiteralPath .env.example -Raw).
+    Replace('POSTGRES_PASSWORD=', "POSTGRES_PASSWORD=$dbPassword").
+    Replace('JWT_SECRET_KEY=', "JWT_SECRET_KEY=$jwtSecret") |
+    Set-Content -LiteralPath .env -Encoding ascii
+Remove-Variable dbPassword, jwtSecret
+```
+
+```powershell
+docker compose config --quiet
+docker compose build backend
+docker compose up --wait --wait-timeout 180
+docker compose ps -a
+```
+
+`db` starts with a Compose-managed volume and waits for an authenticated SQL
+query over TCP to succeed. `migrate` uses the built API image to run
+`python -m alembic upgrade head`. The API starts after the migration exits with
+status 0. If startup fails, inspect `docker compose logs db migrate backend` and
+correct the failure before retrying. Re-run the build and startup commands after
+updating the source.
+
+The API is published on `127.0.0.1:8000` by default. Set `BACKEND_PORT` in the
+root `.env` to use another free host port. PostgreSQL is reachable only within
+the Compose network. The Android emulator uses `http://10.0.2.2:8000` with the
+default port. Keep the environment file private and keep the same database
+password across restarts. PostgreSQL applies its initialization password to a
+new volume. Rotating an existing role password also requires changing it in the
+database.
+
+To provision the initial Student Affairs account interactively, run
+`docker compose exec backend python -m app.auth.provision_student_affairs`
+after startup.
+
+`docker compose down` stops the stack and retains the PostgreSQL named volume.
+Use the same Compose project name on the next startup to reuse it.

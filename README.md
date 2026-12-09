@@ -28,3 +28,8 @@ Development setup, run instructions, tests, and contribution guidelines will be 
 ## Previous assignment archive
 
 The original tracked files and Git history are preserved in `backup/old-week4-assignment`. Do not use the archived planning documents as the approved new backlog.
+
+
+## Docker deployment
+
+Run the FastAPI backend and PostgreSQL 18 using [Docker Compose](backend/README.md#run-with-docker-compose).
