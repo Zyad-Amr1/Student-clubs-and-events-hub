@@ -4,11 +4,11 @@ The initial local coverage snapshot was captured at `81d0c55b36f70fb6660fe98072b
 
 ## Final consolidated candidate CI (2026-12-09)
 
-The following GitHub Actions run completed successfully for PR #39 candidate `d89806e4d0ce0058fc154f0a22104ff346ff6bf2`. The production app source did not change from the integration baseline in this consolidation.
+The following GitHub Actions run completed successfully for PR #39 candidate `8e190eeec84f33b13512404bdd972261ed0825a9`. The production app source did not change from the integration baseline in this consolidation. A previous complete run on the same app and test source measured 93.09%; this final run measured 92.97%, so the report uses the latter value. Both exceed the 80% gate.
 
 | Check | Result |
 | --- | --- |
-| Backend checks | 278 passed, one warning, 271.39 seconds; **93.09% (2,329/2,502 statements)**. The 80% gate passed. |
+| Backend checks | 278 passed, one warning, 279.94 seconds; **92.97% (2,326/2,502 statements)**. The 80% gate passed. |
 | Flutter student journey | 109 passed, 2 skipped; **83.42% (5,051/6,055 lines)** across all 43 Dart production files. The 80% gate passed; formatting, analyzer, and Android debug build passed. |
 | Alembic and application BDD | Migration upgrade/check/downgrade/re-upgrade passed; **9 passed** in the combined existing and cross-workflow BDD suite. |
 | Flutter/FastAPI/PostgreSQL integration | **2 passed**; disposable PostgreSQL provisioning, readiness, and live cross-component scenarios passed. |
@@ -19,8 +19,8 @@ Current backend package coverage from the CI coverage.py report:
 | Backend package | Coverage |
 | --- | ---: |
 | `app` root modules | 90.58% (125/138) |
-| `app/auth` | 92.37% (484/524) |
-| `app/clubs` | 91.21% (1,079/1,183) |
+| `app/auth` | 92.18% (483/524) |
+| `app/clubs` | 91.04% (1,077/1,183) |
 | `app/events` | 95.40% (332/348) |
 | `app/models` | 100.00% (285/285) |
 | `app/notifications` | 100.00% (24/24) |
@@ -29,10 +29,10 @@ The backend modules below 80% are `app/auth/provision_student_affairs.py` (78.49
 
 The Actions run links and retained artifacts are:
 
-- [Backend checks and `backend-coverage` artifact](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203525) — coverage XML and HTML; expires 2027-03-09.
-- [Flutter journey and `flutter-coverage-lcov` artifact](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203494) — LCOV; expires 2027-03-09.
-- [Alembic, BDD, and Flutter/API/PostgreSQL integration](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203480).
-- [Lab 6/Lab 7 assignment checks](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203504).
+- [Backend checks and `backend-coverage` artifact](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48392169430) — coverage XML and HTML; expires 2027-03-09.
+- [Flutter journey and `flutter-coverage-lcov` artifact](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48392169476) — LCOV; expires 2027-03-09.
+- [Alembic, BDD, and Flutter/API/PostgreSQL integration](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48392169426).
+- [Lab 6/Lab 7 assignment checks](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48392169692).
 
 The combined application BDD run executes nine wrappers; the earlier isolated Gherkin report counts eight named product scenarios. The combined mobile/API/PostgreSQL job ran two Flutter integration tests. These are automated checks, not a physical Android device session.
 
@@ -41,16 +41,16 @@ The staged cloud migration utility's six tests passed in an earlier separate loc
 
 ## Backend
 
-- Initial local baseline: 278 passed. The final GitHub Actions run above passed the same 278-test suite with one warning in 271.39 seconds.
-- The latest standard CI coverage.py report is **93.09% (2,329/2,502 statements)** using pytest-cov 7.1.0 and coverage.py 7.18.0. Every `backend/app/**/*.py` module is represented; no production module is excluded.
+- The final GitHub Actions run passed the 278-test suite with one warning in 279.94 seconds.
+- The latest standard CI coverage.py report is **92.97% (2,326/2,502 statements)** using pytest-cov 7.1.0 and coverage.py 7.18.0. Every `backend/app/**/*.py` module is represented; no production module is excluded.
 - Six tests for the staged migration utility passed in a separate earlier local run; that utility test file is not tracked in this candidate or run in current CI.
 - The standalone Gherkin run passed eight product scenarios. The final combined CI BDD job passed nine wrappers, including the cross-workflow check.
 
 | Backend package | Coverage |
 | --- | ---: |
 | `app` root modules | 90.58% (125/138) |
-| `app/auth` | 92.37% (484/524) |
-| `app/clubs` | 91.21% (1,079/1,183) |
+| `app/auth` | 92.18% (483/524) |
+| `app/clubs` | 91.04% (1,077/1,183) |
 | `app/events` | 95.40% (332/348) |
 | `app/models` | 100.00% (285/285) |
 | `app/notifications` | 100.00% (24/24) |
@@ -121,7 +121,7 @@ The final LCOV file is `mobile/coverage/lcov.info`.
 
 `backend-ci.yml` now installs `backend/requirements-dev.txt`, reports terminal/XML/HTML coverage, enforces 80%, excludes the staged migration utility test from baseline coverage, runs that test separately only when present, and uploads the reports. `flutter-student-journey.yml` collects serial coverage, enforces 80% across production Dart sources, and uploads LCOV. The coverage gates and artifact uploads have now run successfully on the candidate.
 
-All five candidate PR checks passed on `d89806e4d0ce0058fc154f0a22104ff346ff6bf2`. The commit was pushed as a fast-forward to PR #39; PR #39 remains open. No Jira changes, main merge, branch deletion, or release tag were made.
+All five candidate PR checks passed on `8e190eeec84f33b13512404bdd972261ed0825a9`. The commit was pushed as a fast-forward to PR #39; PR #39 remains open. No Jira changes, main merge, branch deletion, or release tag were made.
 
 ## Railway live acceptance handoff
 
