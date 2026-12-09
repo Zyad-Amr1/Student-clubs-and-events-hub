@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.input_text import validate_text
+
 
 class AccountCreationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -21,10 +23,7 @@ class AccountCreationInput(BaseModel):
     def normalize_name(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
-        value = value.strip()
-        if any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("Full name contains invalid characters")
-        return value
+        return validate_text(value, "Full name").strip()
 
     @field_validator("email")
     @classmethod
@@ -36,10 +35,7 @@ class AccountCreationInput(BaseModel):
     def normalize_university_id(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
-        value = value.strip().upper()
-        if any(ord(char) < 32 or ord(char) == 127 for char in value):
-            raise ValueError("University ID contains invalid characters")
-        return value
+        return validate_text(value, "University ID").strip().upper()
 
     @model_validator(mode="after")
     def validate_confirmation(self) -> "AccountCreationInput":
@@ -92,3 +88,33 @@ class AuthenticatedUser(BaseModel):
     account_type: Literal["student", "student_affairs"]
     is_active: bool
     created_at: datetime
+    faculty: str | None = None
+    department: str | None = None
+    academic_year: int | None = None
+    profile_picture_url: str | None = None
+
+
+class ManagedClub(BaseModel):
+    """Only the identifiers needed for a club administrator landing page."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    name: str
+    is_active: bool = True
+    archive_reason: str | None = None
+
+
+class ManagedClubsResponse(BaseModel):
+    clubs: list[ManagedClub]
+
+
+class ClubAdministratorAssignment(BaseModel):
+    """Only an existing Student's ID is accepted. No role field is allowed."""
+
+    model_config = ConfigDict(extra="forbid")
+    student_id: UUID
+
+
+class ClubAdministratorAssignmentResponse(BaseModel):
+    club_id: UUID
+    user_id: UUID

@@ -1,6 +1,7 @@
 """Public response schemas for club browsing and event details."""
 
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -44,9 +45,21 @@ class EventSummary(BaseModel):
         return value.astimezone(timezone.utc)
 
 
+class ClubHeadSummary(BaseModel):
+    full_name: str
+    profile_picture_url: str | None
+    public_contact_phone: str | None = None
+
+
+class ManagedClubProfile(ClubSummary):
+    public_head_contact_phone: str | None = None
+
+
 class ClubDetailsResponse(BaseModel):
     club: ClubSummary
     events: list[EventSummary]
     page: int
     page_size: int
     total: int
+    club_head: ClubHeadSummary | None = None
+    club_head_availability: Literal["vacant", "occupied", "pending"]

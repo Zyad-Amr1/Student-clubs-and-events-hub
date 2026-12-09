@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "features/**"
       - ".github/workflows/backend-ci.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "features/**"
       - ".github/workflows/backend-ci.yml"
 
 jobs:
@@ -33,9 +35,30 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install backend dependencies
-        run: python -m pip install -r backend/requirements.txt
-      - name: Run backend tests
+        run: python -m pip install -r backend/requirements-dev.txt
+      - name: Run baseline backend tests with coverage
         working-directory: backend
         env:
           CAMPUSCONNECT_AUTH_TEST_PG_PORT: "55483"
-        run: python -m pytest -q
+        run: >-
+          python -m pytest -q --ignore=tests/test_cloud_demo_migration.py
+          --cov-config=coverage.ini --cov=app --cov-report=term-missing
+          --cov-report=xml:coverage/backend-coverage.xml
+          --cov-report=html:coverage/backend-html --cov-fail-under=80
+      - name: Run separate cloud migration utility tests when present
+        working-directory: backend
+        run: |
+          if [ -f tests/test_cloud_demo_migration.py ]; then
+            python -m pytest -q tests/test_cloud_demo_migration.py
+          else
+            echo "No cloud migration utility tests are part of this release candidate."
+          fi
+      - name: Upload backend coverage evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: |
+            backend/coverage/backend-coverage.xml
+            backend/coverage/backend-html/
+          if-no-files-found: ignore

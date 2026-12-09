@@ -40,3 +40,6 @@ coverage/
 
 # Logs
 *.log
+
+# Local release packages, disposable databases and device evidence
+/.release-local/

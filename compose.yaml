@@ -1,0 +1,67 @@
+name: campusconnect
+
+x-backend-image: &backend-image
+  image: "${COMPOSE_PROJECT_NAME}-backend:local"
+  pull_policy: never
+
+x-database-url: &database-url "postgresql+psycopg://campusconnect:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}@db:5432/campusconnect"
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: campusconnect
+      POSTGRES_USER: campusconnect
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}"
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" PGCONNECT_TIMEOUT=3 psql
+          -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+          --no-password --set=ON_ERROR_STOP=1 --tuples-only --command='SELECT 1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    <<: *backend-image
+    environment:
+      DATABASE_URL: *database-url
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    <<: *backend-image
+    build:
+      context: ./backend
+    environment:
+      DATABASE_URL: *database-url
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the root .env file}"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health/db', timeout=3).close()"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  postgres-data:

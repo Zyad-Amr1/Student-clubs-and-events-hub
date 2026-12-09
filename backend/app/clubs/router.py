@@ -10,10 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import require_roles
 from app.database import get_db
+from app.input_text import validate_text
 from app.models.club import Club, ClubApprovalStatus
+from app.models.club_administrator import ClubAdministrator
+from app.models.club_head_request import ClubHeadRequest
 from app.models.event import Event, EventApprovalStatus
-from app.models.user import AccountType
-from app.clubs.schemas import ClubBrowseResponse, ClubDetailsResponse
+from app.models.user import AccountType, User
+from app.clubs.schemas import ClubBrowseResponse, ClubDetailsResponse, ClubHeadSummary
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
@@ -32,6 +35,7 @@ router = APIRouter(
     summary="Browse approved university clubs",
     description=(
         "Returns only approved, active clubs to authenticated Student accounts. "
+        "Supports optional case-insensitive partial name search and exact category filtering. "
         "Results are ordered by name and UUID for stable pagination."
     ),
     responses={
@@ -49,12 +53,49 @@ def browse_clubs(
         int,
         Query(ge=1, le=MAX_PAGE_SIZE, description="Number of clubs per page, up to 100."),
     ] = DEFAULT_PAGE_SIZE,
+    search: Annotated[
+        str | None,
+        Query(
+            max_length=120,
+            description="Optional case-insensitive literal substring of a club name.",
+        ),
+    ] = None,
+    category: Annotated[
+        str | None,
+        Query(
+            max_length=80,
+            description="Optional category name, matched exactly without case sensitivity.",
+        ),
+    ] = None,
 ) -> ClubBrowseResponse:
-    """Return a bounded page of approved, active clubs without internal state."""
-    visible = (
+    """Return filtered, approved active clubs with safe fields and stable pagination."""
+    visible = [
         Club.approval_status == ClubApprovalStatus.APPROVED,
         Club.is_active.is_(True),
-    )
+    ]
+    # Empty or whitespace-only filters mean no filter.
+    try:
+        if search is not None:
+            validate_text(search, "Search")
+        if category is not None:
+            validate_text(category, "Category")
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    if search is not None and (name_term := search.strip()):
+        # autoescape protects literal % and _ characters from SQL LIKE wildcard behavior.
+        visible.append(Club.name.icontains(name_term, autoescape=True))
+    if category is not None and (category_term := category.strip()):
+        normalized_category = category_term.casefold()
+        if normalized_category == "technology":
+            # Keep historical category identifiers intact while presenting
+            # Tech and Engineering as one student-facing discovery category.
+            visible.append(
+                func.lower(Club.category).in_(("tech", "technology", "engineering"))
+            )
+        else:
+            visible.append(func.lower(Club.category) == normalized_category)
+
+    # Count after applying *all* filters and before page slicing.
     total = db.scalar(select(func.count()).select_from(Club).where(*visible)) or 0
     clubs = db.scalars(
         select(Club)
@@ -93,15 +134,22 @@ def get_club_details(
     ] = DEFAULT_PAGE_SIZE,
 ) -> ClubDetailsResponse:
     """Return safe club details and a bounded page of public upcoming events."""
-    club = db.scalar(
-        select(Club).where(
+    pending = select(ClubHeadRequest.id).where(
+        ClubHeadRequest.club_id == Club.id, ClubHeadRequest.status == "pending",
+    ).exists()
+    row = db.execute(
+        select(Club, User.full_name, User.profile_picture_url, pending)
+        .outerjoin(ClubAdministrator, ClubAdministrator.club_id == Club.id)
+        .outerjoin(User, User.id == ClubAdministrator.user_id)
+        .where(
             Club.id == club_id,
             Club.approval_status == ClubApprovalStatus.APPROVED,
             Club.is_active.is_(True),
         )
-    )
-    if club is None:
+    ).one_or_none()
+    if row is None:
         raise HTTPException(status_code=404, detail="Club not found")
+    club, head_name, head_picture, has_pending = row
 
     now = datetime.now(timezone.utc)
     visible_events = (
@@ -111,6 +159,7 @@ def get_club_details(
         Event.club_id == club.id,
         Event.approval_status == EventApprovalStatus.APPROVED,
         Event.is_published.is_(True),
+        Event.cancelled_at.is_(None),
         Event.starts_at > now,
     )
     event_query = select(Event).join(Club, Event.club_id == Club.id).where(*visible_events)
@@ -135,4 +184,12 @@ def get_club_details(
         page=page,
         page_size=page_size,
         total=total,
+        club_head=ClubHeadSummary(
+            full_name=head_name,
+            profile_picture_url=head_picture,
+            public_contact_phone=club.public_head_contact_phone,
+        )
+        if head_name is not None
+        else None,
+        club_head_availability="occupied" if head_name is not None else "pending" if has_pending else "vacant",
     )
