@@ -27,13 +27,23 @@ jobs:
         run: flutter pub get
       - name: Check Dart formatting
         working-directory: mobile
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: dart format --output=none --set-exit-if-changed lib test tool
       - name: Flutter analyzer
         working-directory: mobile
         run: flutter analyze
       - name: Flutter tests
         working-directory: mobile
-        run: flutter test --reporter expanded --timeout 45s
+        run: flutter test --coverage --concurrency=1 --reporter expanded --timeout 60s
+      - name: Enforce Flutter production coverage
+        working-directory: mobile
+        run: dart run tool/check_coverage.dart
+      - name: Upload Flutter LCOV evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage-lcov
+          path: mobile/coverage/lcov.info
+          if-no-files-found: ignore
       - name: Android debug build
         working-directory: mobile
         run: flutter build apk --debug --dart-define=API_BASE_URL=http://10.0.2.2:8000

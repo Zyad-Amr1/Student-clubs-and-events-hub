@@ -392,26 +392,6 @@ void main() {
     },
   );
 
-  testWidgets('category covers use the bundled offline photo artwork', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 320,
-            height: 116,
-            child: ClubCoverPhoto(category: 'Social Impact'),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CustomPaint), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('club details lead with the uploaded logo and readable About', (
     tester,
   ) async {

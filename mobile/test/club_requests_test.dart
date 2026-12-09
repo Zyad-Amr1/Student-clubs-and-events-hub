@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:campusconnect/app/app.dart';
 import 'package:campusconnect/core/api_client.dart';
+import 'package:campusconnect/features/clubs/presentation/club_requests_screen.dart';
 import 'package:campusconnect/features/clubs/presentation/club_management_form.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +10,107 @@ import 'package:material_ui/material_ui.dart';
 import 'api_client_test.dart';
 import 'interview_lifecycle_test.dart' show launch;
 
+Map<String, dynamic> _request({String status = 'pending'}) => {
+  'id': 'request-1',
+  'name': 'Astronomy Society',
+  'description': 'Night sky observations',
+  'category': 'Academic',
+  'logo_url': null,
+  'status': status,
+  'rejection_reason': null,
+  'created_at': '2026-11-25T09:00:00Z',
+};
+
 void main() {
+  testWidgets('Student Affairs review requires a rejection reason', (
+    tester,
+  ) async {
+    var status = 'pending';
+    final transport = FakeApiTransport((call) {
+      switch ((call.method, call.uri.path)) {
+        case ('GET', '/api/v1/auth/me'):
+          return ok(profileJson);
+        case ('GET', '/api/v1/student-affairs/club-requests'):
+          return ok({
+            'requests': [_request(status: status)],
+            'has_more': false,
+          });
+        case ('GET', '/api/v1/student-affairs/club-requests/request-1/similar'):
+          return ok({
+            'clubs': [clubJson],
+          });
+        case (
+          'POST',
+          '/api/v1/student-affairs/club-requests/request-1/decision',
+        ):
+          final body = jsonDecode(call.body!) as Map<String, dynamic>;
+          expect(body, {'decision': 'reject', 'reason': 'Duplicate club'});
+          status = 'rejected';
+          return ok({'status': status});
+        default:
+          fail('Unexpected request: ${call.method} ${call.uri.path}');
+      }
+    });
+
+    await launch(tester, const ClubRequestsScreen(review: true), transport);
+    expect(find.text('Astronomy Society'), findsOneWidget);
+    await tester.tap(find.text('Review request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Backend Robotics Society'), findsOneWidget);
+
+    await tester.tap(find.text('Reject request'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Enter a rejection reason the student can see.'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField), 'Duplicate club');
+    await tester.tap(find.text('Reject request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Astronomy Society'), findsOneWidget);
+    expect(
+      transport.calls.last.uri.path,
+      '/api/v1/student-affairs/club-requests',
+    );
+  });
+
+  testWidgets('Student can keep or confirm withdrawal of a pending request', (
+    tester,
+  ) async {
+    var status = 'pending';
+    final transport = FakeApiTransport((call) {
+      switch ((call.method, call.uri.path)) {
+        case ('GET', '/api/v1/auth/me'):
+          return ok(profileJson);
+        case ('GET', '/api/v1/me/club-requests'):
+          return ok({
+            'requests': [_request(status: status)],
+            'has_more': false,
+          });
+        case ('POST', '/api/v1/me/club-requests/request-1/withdraw'):
+          status = 'withdrawn';
+          return ok({'status': status});
+        default:
+          fail('Unexpected request: ${call.method} ${call.uri.path}');
+      }
+    });
+
+    await launch(tester, const ClubRequestsScreen(), transport);
+    await tester.tap(find.text('Withdraw'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep request'));
+    await tester.pumpAndSettle();
+    expect(status, 'pending');
+    expect(find.text('Withdraw'), findsOneWidget);
+
+    await tester.tap(find.text('Withdraw'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Withdraw').last);
+    await tester.pumpAndSettle();
+    expect(status, 'withdrawn');
+    expect(find.text('Withdrawn · Academic'), findsOneWidget);
+  });
+
   testWidgets('Student sees club cancellation and archive reasons in notices', (
     tester,
   ) async {
