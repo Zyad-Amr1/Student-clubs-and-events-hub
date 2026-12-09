@@ -1,24 +1,61 @@
 # P0 Final Coverage and Release Evidence
 
-Measured on `integration/campusconnect-final` at `81d0c55b36f70fb6660fe98072bc08ba0290ef8e`. Tracked production and test paths (`backend/app`, `backend/tests`, `features`, `mobile/lib`, `mobile/test`) match Docker release candidate `1a89ca19d6b64c47d48f92839ede70061692c4bd`. The review commit is based directly on that Docker release candidate.
+The initial local coverage snapshot was captured at `81d0c55b36f70fb6660fe98072bc08ba0290ef8e`; its application source matches the Docker integration baseline `1a89ca19d6b64c47d48f92839ede70061692c4bd`. The coverage candidate `4f9e848e85e9101ad02081f53f3982b0a5a20dda` is based directly on that baseline. Fresh GitHub Actions results for the consolidated candidate are recorded below.
 
-## Backend
+## Final consolidated candidate CI (2026-12-09)
 
-- Baseline release-candidate suite: **278 passed**, one existing AnyIO/Pytest deprecation warning, 258.09 seconds.
-- Standard line coverage: **92.72% (2,190/2,362 statements)** using pytest-cov 7.1.0 and coverage.py 7.18.0. Every `backend/app/**/*.py` module is represented; no production module is excluded.
-- The six tests in the separately staged `tests/test_cloud_demo_migration.py` were run separately: **6 passed**, one warning. They are not part of the release-candidate coverage denominator.
-- The standalone Gherkin run collected the eight scenario wrappers: **8 passed**, one non-Gherkin discovery regression test deselected, one warning.
+The following GitHub Actions run completed successfully for PR #39 candidate `d89806e4d0ce0058fc154f0a22104ff346ff6bf2`. The production app source did not change from the integration baseline in this consolidation.
+
+| Check | Result |
+| --- | --- |
+| Backend checks | 278 passed, one warning, 271.39 seconds; **93.09% (2,329/2,502 statements)**. The 80% gate passed. |
+| Flutter student journey | 109 passed, 2 skipped; **83.42% (5,051/6,055 lines)** across all 43 Dart production files. The 80% gate passed; formatting, analyzer, and Android debug build passed. |
+| Alembic and application BDD | Migration upgrade/check/downgrade/re-upgrade passed; **9 passed** in the combined existing and cross-workflow BDD suite. |
+| Flutter/FastAPI/PostgreSQL integration | **2 passed**; disposable PostgreSQL provisioning, readiness, and live cross-component scenarios passed. |
+| Lab 6 and Lab 7 assignment | Lab 6 **21 passed at 100% branch coverage**; Lab 7 **11 passed**; Behave **7 scenarios and 29 steps passed**; Ruff passed. |
+
+Current backend package coverage from the CI coverage.py report:
 
 | Backend package | Coverage |
 | --- | ---: |
-| `app` root modules | 90.51% (124/137) |
-| `app/auth` | 91.97% (458/498) |
-| `app/clubs` | 90.64% (998/1,101) |
-| `app/events` | 94.95% (301/317) |
+| `app` root modules | 90.58% (125/138) |
+| `app/auth` | 92.37% (484/524) |
+| `app/clubs` | 91.21% (1,079/1,183) |
+| `app/events` | 95.40% (332/348) |
 | `app/models` | 100.00% (285/285) |
 | `app/notifications` | 100.00% (24/24) |
 
-Modules below 80% are `app/auth/provision_student_affairs.py` (78.49%), `app/config.py` (70.97%), and `app/database.py` (78.57%). The complete per-file missing-line report is in `backend/coverage/backend-html/`; the standard XML report is `backend/coverage/backend-coverage.xml`.
+The backend modules below 80% are `app/auth/provision_student_affairs.py` (78.49%), `app/config.py` (71.88%), and `app/database.py` (78.57%). All production modules are included in the denominator.
+
+The Actions run links and retained artifacts are:
+
+- [Backend checks and `backend-coverage` artifact](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203525) — coverage XML and HTML; expires 2027-03-09.
+- [Flutter journey and `flutter-coverage-lcov` artifact](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203494) — LCOV; expires 2027-03-09.
+- [Alembic, BDD, and Flutter/API/PostgreSQL integration](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203480).
+- [Lab 6/Lab 7 assignment checks](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203504).
+
+The combined application BDD run executes nine wrappers; the earlier isolated Gherkin report counts eight named product scenarios. The combined mobile/API/PostgreSQL job ran two Flutter integration tests. These are automated checks, not a physical Android device session.
+
+The staged cloud migration utility's six tests passed in an earlier separate local run, but the utility test file is not part of this repository candidate; the backend Actions log explicitly reported that no such test file was present. Those six tests are not included in the 278-test CI count or the coverage denominator.
+
+
+## Backend
+
+- Initial local baseline: 278 passed. The final GitHub Actions run above passed the same 278-test suite with one warning in 271.39 seconds.
+- The latest standard CI coverage.py report is **93.09% (2,329/2,502 statements)** using pytest-cov 7.1.0 and coverage.py 7.18.0. Every `backend/app/**/*.py` module is represented; no production module is excluded.
+- Six tests for the staged migration utility passed in a separate earlier local run; that utility test file is not tracked in this candidate or run in current CI.
+- The standalone Gherkin run passed eight product scenarios. The final combined CI BDD job passed nine wrappers, including the cross-workflow check.
+
+| Backend package | Coverage |
+| --- | ---: |
+| `app` root modules | 90.58% (125/138) |
+| `app/auth` | 92.37% (484/524) |
+| `app/clubs` | 91.21% (1,079/1,183) |
+| `app/events` | 95.40% (332/348) |
+| `app/models` | 100.00% (285/285) |
+| `app/notifications` | 100.00% (24/24) |
+
+Modules below 80% are `app/auth/provision_student_affairs.py` (78.49%), `app/config.py` (71.88%), and `app/database.py` (78.57%). The complete per-file missing-line report is in `backend/coverage/backend-html/`; the standard XML report is `backend/coverage/backend-coverage.xml`.
 
 Reproduce on the disposable PostgreSQL service used by CI, from `backend/`:
 
@@ -43,12 +80,12 @@ python -m pytest -vv -k 'e2e_onboarding_club_event_waitlist or club_head_revocat
 ## Flutter
 
 - Complete suite: **109 passed, 2 skipped**; coverage collection completed without the earlier VM service disconnection when run serially.
-- Production line coverage: **83.37% (5,048/6,055 executable lines)** across all **43** production Dart files.
+- Latest GitHub Actions production line coverage: **83.42% (5,051/6,055 executable lines)** across all **43** production Dart files. The earlier local run measured 83.37%.
 - `lib/app/routes.dart` contains only compile-time route constants and has zero executable lines. Flutter therefore emits no instrumented lines for that source; `mobile/tool/check_coverage.dart` verifies the source remains constants-only and adds a zero-line LCOV record. It does not add covered or uncovered executable lines.
 - Formatting check: passed, zero files changed.
 - Flutter analyzer: passed, no issues found.
 
-| Flutter module | Coverage |
+| Flutter module (earlier local breakdown; latest aggregate is above) | Coverage |
 | --- | ---: |
 | `app` | 81.62% (573/702) |
 | `core` | 88.88% (743/836) |
@@ -58,7 +95,7 @@ python -m pytest -vv -k 'e2e_onboarding_club_event_waitlist or club_head_revocat
 | `main.dart` | 100.00% (2/2) |
 | `shared` | 91.03% (274/301) |
 
-The priority files now measure `club_requests_screen.dart` 86.07%, `club_cover_photo.dart` 98.84%, `club_lifecycle_screen.dart` 89.96%, and `account_screens.dart` 87.35%. Other files below 80% include `portal_role.dart`, `club_management_form.dart`, `club_details_screen.dart`, `saved_accounts_screen.dart`, `create_event_screen.dart`, `student_home.dart`, `profile_screen.dart`, and `design.dart`. The two placeholder screens have one covered line out of two each. All executable production source files are present in LCOV.
+In the earlier local module breakdown, the priority files measured `club_requests_screen.dart` 86.07%, `club_cover_photo.dart` 98.84%, `club_lifecycle_screen.dart` 89.96%, and `account_screens.dart` 87.35%. Other files below 80% include `portal_role.dart`, `club_management_form.dart`, `club_details_screen.dart`, `saved_accounts_screen.dart`, `create_event_screen.dart`, `student_home.dart`, `profile_screen.dart`, and `design.dart`. The two placeholder screens have one covered line out of two each. All executable production source files are present in LCOV.
 
 From `mobile/`, CI-equivalent commands are:
 
@@ -82,9 +119,9 @@ The final LCOV file is `mobile/coverage/lcov.info`.
 
 ## CI and Gherkin
 
-`backend-ci.yml` now installs `backend/requirements-dev.txt`, reports terminal/XML/HTML coverage, enforces 80%, excludes the staged migration utility test from baseline coverage, runs that test separately only when present, and uploads the reports. `flutter-student-journey.yml` collects serial coverage, enforces 80% across production Dart sources, and uploads LCOV. These local workflow changes have not been pushed, so their new GitHub checks are pending owner review.
+`backend-ci.yml` now installs `backend/requirements-dev.txt`, reports terminal/XML/HTML coverage, enforces 80%, excludes the staged migration utility test from baseline coverage, runs that test separately only when present, and uploads the reports. `flutter-student-journey.yml` collects serial coverage, enforces 80% across production Dart sources, and uploads LCOV. The coverage gates and artifact uploads have now run successfully on the candidate.
 
-Read-only status checks for release commit `1a89ca1` are green: Backend checks, Flutter student journey, Cross-component integration/reproducible setup, and Railway deployment. No GitHub or Jira writes were made.
+All five candidate PR checks passed on `d89806e4d0ce0058fc154f0a22104ff346ff6bf2`. The commit was pushed as a fast-forward to PR #39; PR #39 remains open. No Jira changes, main merge, branch deletion, or release tag were made.
 
 ## Railway live acceptance handoff
 
@@ -96,6 +133,6 @@ After the owner completes the import and confirms the synthetic Club Admin is as
 .\backend\scripts\accept_railway_demo_api.ps1 -RunId 'live-20261209-1'
 ```
 
-This creates one persistent, future capacity-one acceptance event. It cancels Student A's reservation, leaves Student B confirmed, and leaves Student C at waitlist position one. Reusing the same RunId is refused before any event write. The script has not been run because the owner's Railway import is still pending.
+This creates one persistent, future capacity-one acceptance event. It cancels Student A's reservation, leaves Student B confirmed, and leaves Student C at waitlist position one. Reusing the same RunId is refused before any event write. The script has not been run because owner confirmation of the imported catalogue, AIESEC administrator assignment, and persistent-write authorization has not been received.
 
 The script verifies the API reservation feed, not an Android runtime session. After it passes, the short device check is: sign in as Student B, open **My Events**, open the new event details, then confirm Student C shows waitlist position one after refreshing. Existing Flutter tests cover the calendar and cancellation UI behavior.

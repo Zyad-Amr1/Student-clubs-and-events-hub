@@ -1,11 +1,11 @@
-﻿# Final repository consolidation audit — 2026-12-09
+# Final repository consolidation audit — 2026-12-09
 
 ## Candidate provenance
 
 - Integration baseline: `1a89ca19d6b64c47d48f92839ede70061692c4bd` (`integration/campusconnect-final`, also the Docker integration commit).
 - Coverage candidate: `4f9e848e85e9101ad02081f53f3982b0a5a20dda`, based directly on the integration baseline.
 - This review preserves PR #10's five Week 4 deliverables and PR #33's QA report with their original authorship, and merges PR #35's original submission branch without rewriting its commit history.
-- The local review branch is `p0/coverage-closure`. Its final SHA is recorded after the candidate push and CI run.
+- The review branch is `p0/coverage-closure`. The candidate push SHA and Actions evidence are recorded in [final testing evidence](P0-final-testing-evidence-2026-12-09.md); follow-up changes in this review are documentation or CI dependency maintenance only.
 
 ## Open pull request disposition
 

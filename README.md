@@ -108,17 +108,18 @@ dart format --output=none --set-exit-if-changed lib test tool
 flutter analyze
 ```
 
-The local evidence recorded 278 backend tests passing at 92.72% coverage, 109 Flutter tests passing with 2 skipped at 83.37% production-code coverage, 8 Gherkin scenarios passing, and 6 separate cloud-migration utility tests passing. The release coverage gates are 80%. Coverage reports, per-module results, exact reproducing commands, and CI artifact names are in [P0 final testing evidence](docs/P0-final-testing-evidence-2026-12-09.md). Lab 6 and Lab 7 assignment checks are kept in their own workflow and directories.
+The latest successful candidate CI recorded 278 backend tests passing at 93.09% coverage and 109 Flutter tests passing with 2 skipped at 83.42% coverage across all 43 production Dart files. The combined application BDD run passed 9 wrappers, and the Flutter/API/PostgreSQL integration job passed 2 tests. The Lab 6/Lab 7 workflow passed 21 Lab 6 tests at 100% branch coverage, 11 Lab 7 unit tests, and 7 Behave scenarios. Both release coverage gates require 80%. Per-module results, reproducing commands, artifact links, and a distinction between candidate CI and prior scratch migration tests are in [P0 final testing evidence](docs/P0-final-testing-evidence-2026-12-09.md).
 
-GitHub Actions runs backend coverage, Flutter coverage/analyzer/format checks, cross-component PostgreSQL and Flutter/API scenarios, and the Lab 6/Lab 7 assignment checks for the pull request. Remote status for the final candidate is reported with its final commit SHA after the PR checks complete.
+GitHub Actions runs backend coverage, Flutter coverage/analyzer/format checks, cross-component PostgreSQL and Flutter/API scenarios, and the Lab 6/Lab 7 assignment checks for the pull request. The [successful candidate GitHub Actions run](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203525) uploaded backend XML/HTML coverage, and the [Flutter run](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48390203494) uploaded LCOV.
 
 ## Deployment
 
-The deployed API is `https://student-clubs-and-events-hub-production.up.railway.app`. The database readiness endpoint is `/api/v1/health/db` and OpenAPI documentation is at `/docs`. The health endpoint has returned `{"status":"ok"}`. Confirm the imported catalogue and Club Admin assignment, then run the authorized API acceptance procedure in the [release evidence](docs/P0-final-testing-evidence-2026-12-09.md). The acceptance procedure creates a persistent capacity-one demonstration event and must only be run after the owner approves those live writes.
+The deployed API is `https://student-clubs-and-events-hub-production.up.railway.app`. The database readiness endpoint is `/api/v1/health/db` and OpenAPI documentation is at `/docs`. The health endpoint returned `{"status":"ok"}` on a fresh read-only check on 2026-12-09. Confirm the imported catalogue and Club Admin assignment, then run the authorized API acceptance procedure in the [release evidence](docs/P0-final-testing-evidence-2026-12-09.md). The acceptance procedure creates a persistent capacity-one demonstration event and must only be run after the owner approves those live writes.
 
 ## Project and academic records
 
 - Architecture, backend contracts, Docker setup, and development instructions: [backend README](backend/README.md) and [mobile README](mobile/README.md).
 - Agile planning deliverables: [docs/week4](docs/week4/).
 - Lab 6 source, tests, and reports: [lab6](lab6/); Lab 7 source and tests: [lab7](lab7/).
-- Independent QA and test evidence: [QA report](docs/qa/LOCAL_INTEGRATION_QA_2026-12-07.md) and [final testing evidence](docs/P0-final-testing-evidence-2026-12-09.md).`r`n- PR and branch dispositions: [final repository consolidation audit](docs/final-repository-consolidation-audit-2026-12-09.md).
+- Independent QA and test evidence: [QA report](docs/qa/LOCAL_INTEGRATION_QA_2026-12-07.md) and [final testing evidence](docs/P0-final-testing-evidence-2026-12-09.md).
+- PR and branch dispositions: [final repository consolidation audit](docs/final-repository-consolidation-audit-2026-12-09.md).
