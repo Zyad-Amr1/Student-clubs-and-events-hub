@@ -1,4 +1,4 @@
-FROM ghcr.io/cirruslabs/flutter:stable AS web-build
+FROM plugfox/flutter:3.50.2@sha256:195d868dfd3af2970f46532dad9ab96689bcfa528c988c3810b0d58cd9ad26a2 AS web-build
 
 WORKDIR /workspace
 COPY pubspec.yaml pubspec.lock ./
