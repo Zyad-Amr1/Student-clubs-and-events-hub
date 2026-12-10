@@ -14,7 +14,10 @@ class BrowserApiTransport implements ApiTransport {
     String? body,
   }) async {
     final controller = web.AbortController();
-    final timeout = Timer(const Duration(seconds: 12), controller.abort);
+    final timeout = Timer(
+      const Duration(seconds: 12),
+      () => controller.abort(),
+    );
     try {
       final requestHeaders = web.Headers();
       for (final header in headers.entries) {

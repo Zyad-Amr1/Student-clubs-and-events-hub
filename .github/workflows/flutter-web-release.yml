@@ -40,7 +40,7 @@ jobs:
         working-directory: mobile
         run: docker build --tag campusconnect-web:ci .
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: success()
         with:
           name: campusconnect-flutter-web
           path: mobile/build/web/
