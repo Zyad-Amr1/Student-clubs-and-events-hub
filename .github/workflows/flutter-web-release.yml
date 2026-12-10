@@ -36,6 +36,9 @@ jobs:
       - name: Build web release
         working-directory: mobile
         run: flutter build web --release --no-web-resources-cdn
+      - name: Build production web container
+        working-directory: mobile
+        run: docker build --tag campusconnect-web:ci .
       - uses: actions/upload-artifact@v4
         if: always()
         with:
