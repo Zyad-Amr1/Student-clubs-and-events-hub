@@ -10,10 +10,9 @@ abstract interface class WebAccountMetadataStorage {
 }
 
 class WebAccountTokenStore implements TokenStore, SavedAccountStore {
-  WebAccountTokenStore({required WebAccountMetadataStorage metadataStorage})
-    : _metadataStorage = metadataStorage;
+  WebAccountTokenStore({required this.metadataStorage});
 
-  final WebAccountMetadataStorage _metadataStorage;
+  final WebAccountMetadataStorage metadataStorage;
   String? _token;
   String? _accountVault;
 
@@ -37,11 +36,11 @@ class WebAccountTokenStore implements TokenStore, SavedAccountStore {
     final inMemoryVault = _accountVault;
     if (inMemoryVault != null) return inMemoryVault;
 
-    final persisted = _metadataStorage.read();
+    final persisted = metadataStorage.read();
     if (persisted == null || persisted.isEmpty) return null;
 
     final safeVault = jsonEncode(_sanitizeVault(persisted));
-    if (safeVault != persisted) _metadataStorage.write(safeVault);
+    if (safeVault != persisted) metadataStorage.write(safeVault);
     _accountVault = safeVault;
     return safeVault;
   }
@@ -49,7 +48,7 @@ class WebAccountTokenStore implements TokenStore, SavedAccountStore {
   @override
   Future<void> writeAccounts(String data) async {
     final safeVault = jsonEncode(_sanitizeVault(data));
-    _metadataStorage.write(safeVault);
+    metadataStorage.write(safeVault);
     // Keep issued sessions in this tab only for in-app switching. A reload
     // starts with the sanitized account labels above and requires a password.
     _accountVault = data;
