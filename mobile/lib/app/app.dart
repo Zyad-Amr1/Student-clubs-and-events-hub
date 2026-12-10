@@ -4,6 +4,9 @@ import 'package:campusconnect/app/theme.dart';
 import 'package:campusconnect/core/api_client.dart';
 import 'package:campusconnect/core/session.dart';
 import 'package:campusconnect/core/portal_role.dart';
+import 'package:campusconnect/core/web_account_store_factory_stub.dart'
+    if (dart.library.js_interop) 'package:campusconnect/core/web_account_store_factory_web.dart'
+    as web_account_store;
 import 'package:campusconnect/features/auth/presentation/auth_screen.dart';
 import 'package:campusconnect/features/auth/presentation/profile_screen.dart';
 import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.dart';
@@ -51,7 +54,7 @@ class _CampusConnectAppState extends State<CampusConnectApp> {
       store:
           widget.tokenStore ??
           (kIsWeb
-              ? EphemeralWebTokenStore()
+              ? web_account_store.createWebTokenStore()
               : const AndroidKeystoreTokenStore()),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -128,3 +131,4 @@ class _HomeGate extends StatelessWidget {
     );
   }
 }
+

@@ -250,6 +250,11 @@ class _AuthScreenState extends State<AuthScreen> {
                         title: const Text(
                           'Remember for in-app account switching',
                         ),
+                        subtitle: const Text(
+                          'Saves your name and email in this browser only. '
+                          'Passwords and sessions are never saved; sign in '
+                          'again after a page reload.',
+                        ),
                         controlAffinity: ListTileControlAffinity.leading,
                         contentPadding: EdgeInsets.zero,
                         value: _rememberAccount,
@@ -299,3 +304,4 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 }
+
