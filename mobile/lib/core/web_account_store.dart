@@ -107,4 +107,3 @@ class WebAccountTokenStore implements TokenStore, SavedAccountStore {
     return {'backend': backend, 'active': active, 'accounts': accounts};
   }
 }
-

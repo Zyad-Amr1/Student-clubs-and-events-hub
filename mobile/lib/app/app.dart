@@ -131,4 +131,3 @@ class _HomeGate extends StatelessWidget {
     );
   }
 }
-

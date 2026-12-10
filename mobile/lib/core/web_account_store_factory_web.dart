@@ -17,4 +17,3 @@ class BrowserAccountMetadataStorage implements WebAccountMetadataStorage {
 
 TokenStore createWebTokenStore() =>
     WebAccountTokenStore(metadataStorage: BrowserAccountMetadataStorage());
-
