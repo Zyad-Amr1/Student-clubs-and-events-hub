@@ -1,8 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+
+import 'api_transport.dart';
+import 'api_transport_io.dart'
+    if (dart.library.js_interop) 'api_transport_web.dart'
+    as platform_transport;
+
+export 'api_transport.dart';
+export 'api_transport_io.dart'
+    if (dart.library.js_interop) 'api_transport_web.dart';
 
 part 'membership_api.dart';
 part 'club_head_api.dart';
@@ -11,79 +19,6 @@ part 'interview_api.dart';
 part 'notifications_api.dart';
 
 typedef JsonObject = Map<String, dynamic>;
-
-class ApiFailure implements Exception {
-  const ApiFailure(this.message, {this.statusCode});
-
-  final String message;
-  final int? statusCode;
-
-  @override
-  String toString() => message;
-}
-
-class ApiReply {
-  const ApiReply(this.statusCode, this.body);
-
-  final int statusCode;
-  final String body;
-}
-
-/// Injectable transport makes the real HTTP contract independently testable.
-abstract class ApiTransport {
-  Future<ApiReply> send(
-    String method,
-    Uri uri, {
-    required Map<String, String> headers,
-    String? body,
-  });
-}
-
-class IoApiTransport implements ApiTransport {
-  @override
-  Future<ApiReply> send(
-    String method,
-    Uri uri, {
-    required Map<String, String> headers,
-    String? body,
-  }) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final request = await client
-          .openUrl(method, uri)
-          .timeout(const Duration(seconds: 12));
-      // Do not follow redirects that could send credentials to another host.
-      request.followRedirects = false;
-      headers.forEach(request.headers.set);
-      if (body != null) {
-        request.write(body);
-      }
-      final response = await request.close().timeout(
-        const Duration(seconds: 12),
-      );
-      final text = await const Utf8Decoder(allowMalformed: true)
-          .bind(response)
-          .join()
-          .timeout(const Duration(seconds: 12));
-      return ApiReply(response.statusCode, text);
-    } on SocketException {
-      throw const ApiFailure(
-        'Cannot connect to CampusConnect. Check the backend URL and network.',
-      );
-    } on HandshakeException {
-      throw const ApiFailure('Secure connection to the backend failed.');
-    } on HttpException {
-      throw const ApiFailure('The backend connection failed.');
-    } on IOException {
-      throw const ApiFailure('The backend connection was interrupted.');
-    } on TimeoutException {
-      throw const ApiFailure('The backend did not respond. Please retry.');
-    } finally {
-      client.close(force: true);
-    }
-  }
-}
 
 class StudentProfile {
   const StudentProfile({
@@ -423,18 +358,17 @@ class ManagedEventPage {
 
 class CampusApi {
   CampusApi({ApiTransport? transport, Uri? baseUri})
-    : _transport = transport ?? IoApiTransport(),
-      baseUri =
-          baseUri ??
-          Uri.parse(
-            const String.fromEnvironment(
-              'API_BASE_URL',
-              defaultValue: 'http://10.0.2.2:8000',
-            ),
-          );
+    : _transport = transport ?? platform_transport.createDefaultTransport(),
+      baseUri = baseUri ?? _defaultApiBaseUri();
 
   final ApiTransport _transport;
   final Uri baseUri;
+
+  static Uri _defaultApiBaseUri() {
+    const configured = String.fromEnvironment('API_BASE_URL');
+    if (configured.isNotEmpty) return Uri.parse(configured);
+    return kIsWeb ? Uri.base : Uri.parse('http://10.0.2.2:8000');
+  }
 
   Future<JsonObject> _request(
     String method,
@@ -458,6 +392,11 @@ class CampusApi {
       path: '${baseUri.path.replaceFirst(RegExp(r"/$"), "")}$path',
       queryParameters: query,
     );
+    if (kIsWeb && uri.origin != baseUri.origin) {
+      throw const ApiFailure(
+        'The web API must use the same secure site origin.',
+      );
+    }
     final headers = <String, String>{'Accept': 'application/json'};
     if (body != null) {
       headers['Content-Type'] = 'application/json';

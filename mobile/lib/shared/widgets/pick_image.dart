@@ -1,14 +1,16 @@
 import 'dart:convert';
 
 import 'package:campusconnect/app/design.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-Future<String?> pickImage() async {
-  final bytes = await const MethodChannel('campusconnect/images')
-      .invokeMethod<Uint8List>('pick');
-  return bytes == null ? null : base64Encode(bytes);
-}
+import 'pick_image_native.dart'
+    if (dart.library.js_interop) 'pick_image_web.dart'
+    as platform_picker;
+
+export 'pick_image_native.dart'
+    if (dart.library.js_interop) 'pick_image_web.dart';
+
+Future<String?> pickImage() => platform_picker.pickImage();
 
 class UploadedImage extends StatelessWidget {
   const UploadedImage(

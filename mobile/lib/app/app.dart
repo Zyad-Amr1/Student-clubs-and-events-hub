@@ -10,6 +10,7 @@ import 'package:campusconnect/features/auth/presentation/saved_accounts_screen.d
 import 'package:campusconnect/features/clubs/presentation/clubs_screen.dart';
 import 'package:campusconnect/features/auth/presentation/role_home_screen.dart';
 import 'package:campusconnect/shared/widgets/in_app_notification_host.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 class StudentSessionScope extends InheritedNotifier<StudentSession> {
@@ -47,7 +48,11 @@ class _CampusConnectAppState extends State<CampusConnectApp> {
     super.initState();
     _session = StudentSession(
       api: widget.api ?? CampusApi(),
-      store: widget.tokenStore ?? const AndroidKeystoreTokenStore(),
+      store:
+          widget.tokenStore ??
+          (kIsWeb
+              ? EphemeralWebTokenStore()
+              : const AndroidKeystoreTokenStore()),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _session.prepareColdStart();

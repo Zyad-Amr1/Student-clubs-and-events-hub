@@ -8,6 +8,7 @@ import 'package:campusconnect/features/clubs/presentation/club_gallery.dart';
 import 'package:campusconnect/features/clubs/presentation/membership_screen.dart';
 import 'package:campusconnect/shared/widgets/club_cover_photo.dart';
 import 'package:campusconnect/shared/widgets/club_logo.dart';
+import 'package:flutter/foundation.dart';
 import 'package:campusconnect/shared/widgets/pick_image.dart';
 import 'package:campusconnect/features/events/presentation/student_event_details_screen.dart';
 import 'package:flutter/services.dart';
@@ -526,24 +527,27 @@ class _ClubDetailsScreenState extends State<ClubDetailsScreen> {
                     icon: const Icon(Icons.copy_rounded),
                     label: const Text('Copy number'),
                   ),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      try {
-                        await const MethodChannel('campusconnect/contact')
-                            .invokeMethod<void>('dial', {'number': phone});
-                      } on PlatformException {
-                        if (sheetContext.mounted) {
-                          ScaffoldMessenger.of(sheetContext).showSnackBar(
-                            const SnackBar(
-                              content: Text('The phone dialer is unavailable.'),
-                            ),
-                          );
+                  if (!kIsWeb)
+                    FilledButton.icon(
+                      onPressed: () async {
+                        try {
+                          await const MethodChannel('campusconnect/contact')
+                              .invokeMethod<void>('dial', {'number': phone});
+                        } on PlatformException {
+                          if (sheetContext.mounted) {
+                            ScaffoldMessenger.of(sheetContext).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'The phone dialer is unavailable.',
+                                ),
+                              ),
+                            );
+                          }
                         }
-                      }
-                    },
-                    icon: const Icon(Icons.call_outlined),
-                    label: const Text('Call'),
-                  ),
+                      },
+                      icon: const Icon(Icons.call_outlined),
+                      label: const Text('Call'),
+                    ),
                 ],
               ),
             ] else

@@ -1,0 +1,9 @@
+.dart_tool/
+build/
+coverage/
+test/
+integration_test/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab

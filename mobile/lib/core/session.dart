@@ -63,6 +63,25 @@ class AndroidKeystoreTokenStore
       _channel.invokeMethod<void>('writeAccounts', {'data': data});
 }
 
+/// Browser sessions stay in memory and are cleared when the tab is closed or
+/// reloaded. No bearer token or saved account is written to browser storage.
+class EphemeralWebTokenStore implements TokenStore {
+  String? _token;
+
+  @override
+  Future<String?> read() async => _token;
+
+  @override
+  Future<void> write(String token) async {
+    _token = token;
+  }
+
+  @override
+  Future<void> clear() async {
+    _token = null;
+  }
+}
+
 class SavedAccount {
   const SavedAccount({
     required this.id,
