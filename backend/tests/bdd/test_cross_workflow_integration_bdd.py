@@ -19,7 +19,7 @@ from app.models.user import AccountType
 FEATURE_FILE = (
     Path(__file__).resolve().parents[3]
     / "features"
-    / "cross_workflow_integration.feature"
+    / "campusconnect_scenarios.feature"
 )
 
 _CLEANUP_TABLES = (
@@ -182,13 +182,13 @@ def _publish_one_seat_event_via_api(
 
 @scenario(
     str(FEATURE_FILE),
-    "End-to-end onboarding, club approval, event waitlist promotion, and archival cascade",
+    "Approve a club, run a waitlist, and archive it",
 )
 def test_e2e_onboarding_club_event_waitlist_and_archival_cascade():
     pass
 
 
-@given("a provisioned Student Affairs account and newly registered students")
+@given("Student Affairs and new student accounts exist")
 def setup_actors(e2e_client, migrated_engine, bdd_context):
     bdd_context["affairs"] = _provision_and_login_affairs(e2e_client, migrated_engine)
     _, bdd_context["creator"] = _register_and_login(e2e_client, "creator")
@@ -196,7 +196,7 @@ def setup_actors(e2e_client, migrated_engine, bdd_context):
     _, bdd_context["student_c"] = _register_and_login(e2e_client, "c")
 
 
-@when("the creator requests a club and Student Affairs approves it")
+@when("a student requests a club and Student Affairs approves it")
 def creator_requests_and_affairs_approves_club(e2e_client, bdd_context):
     club_id = _create_approved_club_via_api(
         e2e_client,
@@ -212,7 +212,7 @@ def creator_requests_and_affairs_approves_club(e2e_client, bdd_context):
     assert [c["id"] for c in managed.json()["clubs"]] == [club_id]
 
 
-@when("the new Club Admin creates and submits a one-seat event that Student Affairs approves")
+@when("the Club Admin submits a one-seat event and Student Affairs approves it")
 def admin_creates_submits_affairs_approves_event(e2e_client, bdd_context):
     bdd_context["event_id"] = _publish_one_seat_event_via_api(
         e2e_client,
@@ -254,7 +254,7 @@ def two_students_reserve_and_first_cancels(e2e_client, bdd_context):
     assert cancel_b.status_code == 204
 
 
-@then("the waitlisted student is promoted to confirmed in the reservations view")
+@then("the waiting student is confirmed in My Reservations")
 def verify_promoted_in_my_reservations(e2e_client, bdd_context):
     mine_c = e2e_client.get(
         "/api/v1/me/reservations", headers=bdd_context["student_c"]
@@ -266,8 +266,8 @@ def verify_promoted_in_my_reservations(e2e_client, bdd_context):
     assert entry["waitlist_position"] is None
 
 
-@when("Student Affairs archives and later reactivates the club")
-def affairs_archives_and_reactivates_club(e2e_client, bdd_context):
+@when("Student Affairs archives the club")
+def affairs_archives_club(e2e_client, bdd_context):
     club_id = bdd_context["club_id"]
     affairs = bdd_context["affairs"]
 
@@ -286,6 +286,11 @@ def affairs_archives_and_reactivates_club(e2e_client, bdd_context):
     )
     assert archived.status_code == 200, archived.text
 
+
+@then("the club is hidden and its active reservation is cancelled")
+def verify_archived_club_and_cancelled_reservation(e2e_client, bdd_context):
+    club_id = bdd_context["club_id"]
+
     # Public discovery must hide the archived club immediately.
     browse = e2e_client.get("/api/v1/clubs", headers=bdd_context["student_c"])
     assert browse.status_code == 200
@@ -297,7 +302,7 @@ def affairs_archives_and_reactivates_club(e2e_client, bdd_context):
         == 404
     )
 
-    # Cancelled reservation and lifecycle notice remain visible to Student C.
+    # Cancelled reservation remains visible to Student C.
     res_after_archive = e2e_client.get(
         "/api/v1/me/reservations", headers=bdd_context["student_c"]
     )
@@ -306,13 +311,20 @@ def affairs_archives_and_reactivates_club(e2e_client, bdd_context):
     assert entry["status"] == "cancelled"
     assert entry["event"]["cancellation_reason"] == "Annual audit pause"
 
+
+@then("the student sees a lifecycle notice")
+def verify_lifecycle_notice(e2e_client, bdd_context):
     notices = e2e_client.get(
         "/api/v1/me/club-lifecycle-notices", headers=bdd_context["student_c"]
     )
     assert notices.status_code == 200
     assert len(notices.json()["notices"]) >= 1
 
-    # Reactivate the club.
+
+@when("Student Affairs reactivates the club")
+def affairs_reactivates_club(e2e_client, bdd_context):
+    club_id = bdd_context["club_id"]
+    affairs = bdd_context["affairs"]
     reactivated = e2e_client.post(
         f"/api/v1/student-affairs/clubs/{club_id}/reactivate",
         headers=affairs,
@@ -321,10 +333,8 @@ def affairs_archives_and_reactivates_club(e2e_client, bdd_context):
     assert reactivated.status_code == 200, reactivated.text
 
 
-@then(
-    "public discovery hides the archived club, cancels the active reservation, and keeps old events closed after reactivation"
-)
-def verify_post_reactivation_state(e2e_client, bdd_context):
+@then("its old event stays closed")
+def verify_old_event_stays_closed(e2e_client, bdd_context):
     club_id = bdd_context["club_id"]
     event_id = bdd_context["event_id"]
 
@@ -344,13 +354,13 @@ def verify_post_reactivation_state(e2e_client, bdd_context):
 
 @scenario(
     str(FEATURE_FILE),
-    "Club head revocation and replacement preserves membership applications and interview scheduling",
+    "Replace a Club Admin during interview booking",
 )
 def test_club_head_revocation_transfers_interview_ownership():
     pass
 
 
-@given("an approved club with a pending interview-required membership application")
+@given("an approved club and a pending interview-required membership application")
 def setup_club_with_interview_required_application(
     e2e_client, migrated_engine, bdd_context
 ):
@@ -387,7 +397,7 @@ def setup_club_with_interview_required_application(
     )
 
 
-@when("Student Affairs revokes the original Club Admin and approves a new Club Head applicant")
+@when("Student Affairs replaces the Club Admin with an approved Club Head")
 def revoke_old_admin_and_approve_new_head(e2e_client, bdd_context):
     club_id = bdd_context["club_id"]
     affairs = bdd_context["affairs"]
@@ -412,9 +422,7 @@ def revoke_old_admin_and_approve_new_head(e2e_client, bdd_context):
     assert approve.status_code == 200, approve.text
 
 
-@then(
-    "the former admin loses all club management endpoints while the new head sees the confirmed booking"
-)
+@then("the former admin is blocked and the new admin sees the confirmed interview")
 def verify_revoked_admin_and_new_head_interview_flow(e2e_client, bdd_context):
     club_id = bdd_context["club_id"]
     app_id = bdd_context["app_id"]
@@ -481,13 +489,13 @@ def verify_revoked_admin_and_new_head_interview_flow(e2e_client, bdd_context):
 
 @scenario(
     str(FEATURE_FILE),
-    "Deactivated waitlisted student is skipped during FIFO waitlist promotion",
+    "Skip an inactive student in the waitlist",
 )
 def test_deactivated_waitlisted_student_skipped_on_promotion():
     pass
 
 
-@given("a published one-seat event with one confirmed student and two waitlisted students")
+@given("a published one-seat event with one confirmed student and two waiting students")
 def setup_event_with_two_waitlisted_students(
     e2e_client, migrated_engine, bdd_context
 ):
@@ -522,7 +530,9 @@ def setup_event_with_two_waitlisted_students(
     )
 
 
-@when("the first waitlisted student account is deactivated and the confirmed student cancels")
+@when(
+    "the first waiting student's account is deactivated and the confirmed student cancels"
+)
 def deactivate_first_waiter_and_cancel_confirmed(
     e2e_client, migrated_engine, bdd_context
 ):
@@ -538,7 +548,7 @@ def deactivate_first_waiter_and_cancel_confirmed(
     assert cancel.status_code == 204
 
 
-@then("the second active waitlisted student is promoted directly to confirmed")
+@then("the next active student is confirmed")
 def verify_second_waiter_promoted_directly(e2e_client, bdd_context):
     mine_s3 = e2e_client.get(
         "/api/v1/me/reservations", headers=bdd_context["s3_headers"]

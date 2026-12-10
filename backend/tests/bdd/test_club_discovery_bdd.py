@@ -12,7 +12,11 @@ from app.models.club import Club, ClubApprovalStatus
 from app.models.event import Event, EventApprovalStatus
 from app.models.user import AccountType, User
 
-FEATURE_FILE = Path(__file__).resolve().parents[3] / "features" / "club_discovery.feature"
+FEATURE_FILE = (
+    Path(__file__).resolve().parents[3]
+    / "features"
+    / "campusconnect_scenarios.feature"
+)
 PUBLIC_CLUB_FIELDS = {"id", "name", "description", "category", "logo_url"}
 PUBLIC_EVENT_FIELDS = {
     "id",
@@ -96,12 +100,12 @@ def test_technology_discovery_includes_legacy_tech_and_engineering_categories(
     assert first.json()["clubs"][0]["id"] != second.json()["clubs"][0]["id"]
 
 
-@scenario(str(FEATURE_FILE), "Approved Club Discovery")
+@scenario(str(FEATURE_FILE), "Show approved clubs")
 def test_approved_club_discovery():
     pass
 
 
-@given("an authenticated Student and clubs in mixed approval and activity states")
+@given("a signed-in student and clubs with different approval and activity states")
 def seed_mixed_clubs(auth_client, migrated_engine, bdd_context):
     bdd_context["headers"] = _student_headers(auth_client)
     clubs = [
@@ -118,14 +122,14 @@ def seed_mixed_clubs(auth_client, migrated_engine, bdd_context):
         session.commit()
 
 
-@when('the Student requests "GET /api/v1/clubs"')
+@when("the student requests the club list")
 def request_club_list(auth_client, bdd_context):
     bdd_context["response"] = auth_client.get(
         "/api/v1/clubs", headers=bdd_context.get("headers")
     )
 
 
-@then("only approved active clubs are returned with the public response schema")
+@then("only approved active clubs appear with public fields")
 def verify_club_list(bdd_context):
     response = bdd_context["response"]
     assert response.status_code == 200, response.text
@@ -142,12 +146,12 @@ def verify_club_list(bdd_context):
     )
 
 
-@scenario(str(FEATURE_FILE), "Unauthorized Access")
+@scenario(str(FEATURE_FILE), "Block unsigned club browsing")
 def test_unauthorized_access():
     pass
 
 
-@given("a caller without valid bearer credentials and a private club in the database")
+@given("a private club exists and the caller is not signed in")
 def seed_private_club_for_unauthenticated_request(auth_client, migrated_engine, bdd_context):
     with Session(migrated_engine) as session:
         session.add(_club("Private BDD Club"))
@@ -155,12 +159,12 @@ def seed_private_club_for_unauthenticated_request(auth_client, migrated_engine, 
     bdd_context["private_marker"] = "Private BDD Club"
 
 
-@when('the caller requests "GET /api/v1/clubs" without an Authorization header')
+@when("the caller requests the club list without signing in")
 def request_club_list_without_auth(auth_client, bdd_context):
     bdd_context["response"] = auth_client.get("/api/v1/clubs")
 
 
-@then("the request is rejected without disclosing club data")
+@then("access is denied without showing club data")
 def verify_unauthenticated_request(bdd_context):
     response = bdd_context["response"]
     assert response.status_code == 401, response.text
@@ -168,12 +172,12 @@ def verify_unauthenticated_request(bdd_context):
     assert bdd_context["private_marker"] not in response.text
 
 
-@scenario(str(FEATURE_FILE), "Student Affairs Cannot Browse Clubs")
+@scenario(str(FEATURE_FILE), "Block Student Affairs club browsing")
 def test_student_affairs_cannot_browse_clubs():
     pass
 
 
-@given("an authenticated Student Affairs account and a private club")
+@given("Student Affairs is signed in and a private club exists")
 def student_affairs_headers(auth_client, migrated_engine, bdd_context):
     with Session(migrated_engine) as session:
         session.add(_club("Staff-Only BDD Club"))
@@ -196,12 +200,12 @@ def student_affairs_headers(auth_client, migrated_engine, bdd_context):
     bdd_context["private_marker"] = "Staff-Only BDD Club"
 
 
-@when('the authenticated account requests "GET /api/v1/clubs"')
+@when("Student Affairs requests the club list")
 def request_club_list_as_non_student(auth_client, bdd_context):
     bdd_context["response"] = auth_client.get("/api/v1/clubs", headers=bdd_context["headers"])
 
 
-@then("the request is forbidden without disclosing club data")
+@then("access is forbidden without showing club data")
 def verify_non_student_forbidden(bdd_context):
     response = bdd_context["response"]
     assert response.status_code == 403, response.text
@@ -209,12 +213,12 @@ def verify_non_student_forbidden(bdd_context):
     assert bdd_context["private_marker"] not in response.text
 
 
-@scenario(str(FEATURE_FILE), "Club Details Hide Nonpublic Events")
+@scenario(str(FEATURE_FILE), "Hide unpublished events")
 def test_club_details_hide_nonpublic_events():
     pass
 
 
-@given("an authenticated Student, a visible club, and mixed event visibility states")
+@given("a signed-in student and a visible club with events in different states")
 def seed_events_for_club_details(auth_client, migrated_engine, bdd_context):
     bdd_context["headers"] = _student_headers(auth_client)
     starts_at = datetime.now(timezone.utc) + timedelta(days=2)
@@ -311,14 +315,14 @@ def seed_events_for_club_details(auth_client, migrated_engine, bdd_context):
         session.commit()
 
 
-@when("the Student requests the visible club details")
+@when("the student opens the club details")
 def request_visible_club_details(auth_client, bdd_context):
     bdd_context["response"] = auth_client.get(
         f"/api/v1/clubs/{bdd_context['club_id']}", headers=bdd_context["headers"]
     )
 
 
-@then("only its approved published future events are returned with public fields")
+@then("only approved published future events appear with public fields")
 def verify_public_upcoming_events(bdd_context):
     response = bdd_context["response"]
     assert response.status_code == 200, response.text
@@ -344,12 +348,12 @@ def verify_public_upcoming_events(bdd_context):
     )
 
 
-@scenario(str(FEATURE_FILE), "Hidden Clubs Are Not Disclosed")
+@scenario(str(FEATURE_FILE), "Hide private clubs")
 def test_hidden_clubs_are_not_disclosed():
     pass
 
 
-@given("an authenticated Student and clubs that must remain hidden")
+@given("a signed-in student and clubs that should stay hidden")
 def seed_hidden_clubs(auth_client, migrated_engine, bdd_context):
     bdd_context["headers"] = _student_headers(auth_client)
     hidden_clubs = [
@@ -365,7 +369,7 @@ def seed_hidden_clubs(auth_client, migrated_engine, bdd_context):
     bdd_context["unknown_club_id"] = uuid4()
 
 
-@when("the Student requests each hidden club and a nonexistent club")
+@when("the student opens each hidden club and a missing club")
 def request_hidden_club_details(auth_client, bdd_context):
     club_ids = [club_id for club_id, _name in bdd_context["hidden_clubs"]]
     club_ids.append(bdd_context["unknown_club_id"])
@@ -375,7 +379,7 @@ def request_hidden_club_details(auth_client, bdd_context):
     ]
 
 
-@then("all responses are indistinguishable not-found results without private club data")
+@then("hidden and missing clubs return the same not-found response without private data")
 def verify_hidden_club_responses(bdd_context):
     responses = bdd_context["responses"]
     assert all(response.status_code == 404 for response in responses)

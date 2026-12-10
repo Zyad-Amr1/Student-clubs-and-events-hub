@@ -66,7 +66,7 @@ The expanded per-Story matrix is in [acceptance-matrix.md](acceptance-matrix.md)
 
 | ID | Automated evidence |
 |---|---|
-| `BDD-CLUB` | Gherkin feature `features/club_discovery.feature`; executable steps `backend/tests/bdd/test_club_discovery_bdd.py`. Scenarios cover approved discovery, unauthorized access, Student Affairs denial, nonpublic events and indistinguishable hidden-club results. |
+| `BDD-CLUB` | Gherkin feature `features/campusconnect_scenarios.feature`; executable steps `backend/tests/bdd/test_club_discovery_bdd.py`. Scenarios cover approved discovery, unauthorized access, Student Affairs denial, nonpublic events and indistinguishable hidden-club results. |
 | `BE-CLUB` | `backend/tests/test_club_management.py`, `test_club_admin_assignment.py`, `test_club_head.py`, `test_club_gallery.py`, and `test_role_access_corrections.py`. |
 | `BE-EVENT` | `backend/tests/test_event_creation.py`, `test_event_submission.py`, `test_event_approval.py`, and `test_event_model.py`. |
 | `BE-RSVP` | `backend/tests/test_event_reservations.py`: duplicate and capacity enforcement, concurrent cancellation, FIFO promotion, account scoping and eligible-event rules. |
