@@ -110,6 +110,8 @@ flutter analyze
 
 The latest successful candidate CI recorded 278 backend tests passing at 93.13% coverage and 109 Flutter tests passing with 2 skipped at 83.42% coverage across all 43 production Dart files. The combined application BDD run passed 9 wrappers, and the Flutter/API/PostgreSQL integration job passed 2 tests. The Lab 6/Lab 7 workflow passed 21 Lab 6 tests at 100% branch coverage, 11 Lab 7 unit tests, and 7 Behave scenarios. Both release coverage gates require 80%. Per-module results, reproducing commands, artifact links, and a distinction between candidate CI and prior scratch migration tests are in [P0 final testing evidence](docs/P0-final-testing-evidence-2026-12-09.md).
 
+The eight product acceptance scenarios are consolidated in [CampusConnect Gherkin scenarios](features/campusconnect_scenarios.feature).
+
 GitHub Actions runs backend coverage, Flutter coverage/analyzer/format checks, cross-component PostgreSQL and Flutter/API scenarios, and the Lab 6/Lab 7 assignment checks for the pull request. The [successful candidate GitHub Actions run](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48393662679) uploaded backend XML/HTML coverage, and the [Flutter run](https://github.com/Zyad-Amr1/Student-clubs-and-events-hub/actions/runs/48393662488) uploaded LCOV.
 
 ## Deployment
