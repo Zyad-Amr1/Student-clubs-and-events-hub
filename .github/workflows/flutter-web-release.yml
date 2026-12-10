@@ -34,6 +34,7 @@ jobs:
         working-directory: mobile
         run: flutter test --concurrency=1 --reporter expanded --timeout 60s
       - name: Build web release
+        id: web_build
         working-directory: mobile
         run: flutter build web --release --no-web-resources-cdn
       - name: Build production web container
@@ -59,7 +60,7 @@ jobs:
           printf '%s\n' "$health"
           printf '%s' "$health" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always() && steps.web_build.outcome == 'success'
         with:
           name: campusconnect-flutter-web
           path: mobile/build/web/
